@@ -171,7 +171,7 @@ def create_order(payload: OrderHeadCreate) -> OrderHeadResponse:
         email_sent=email_sent,
         whatsapp_sent=whatsapp_sent,
         whatsapp_url=whatsapp_url,
-        gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+        gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
     )
 
 
@@ -378,7 +378,7 @@ def checkout_cart(
         email_sent=email_sent,
         whatsapp_sent=whatsapp_sent,
         whatsapp_url=whatsapp_url,
-        gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+        gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
     )
 
 
@@ -506,7 +506,7 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
         email_sent=email_sent,
         whatsapp_sent=whatsapp_sent,
         whatsapp_url=whatsapp_url,
-        gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+        gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
     )
 
 
@@ -607,7 +607,7 @@ def get_my_orders(
                     email_sent=False,
                     whatsapp_sent=False,
                     whatsapp_url=whatsapp_url,
-                    gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+                    gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
                 )
             )
 
@@ -709,7 +709,7 @@ def get_my_order_detail(
             items=items,
             reviews=reviews,
             whatsapp_url=whatsapp_url,
-            gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+            gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
         )
 
 
@@ -922,7 +922,7 @@ def list_orders(
                     email_sent=False,
                     whatsapp_sent=False,
                     whatsapp_url=whatsapp_url,
-                    gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+                    gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
                 )
             )
 
@@ -995,7 +995,7 @@ def get_order(
             order_datetime=h["order_datetime"],
             items=items,
             whatsapp_url=whatsapp_url,
-            gst_number=getattr(settings, "gst_number", "27AABCM1234F1Z1"),
+            gst_number=getattr(settings, "gst_number", "20BAFPM0160B1ZO"),
         )
 
 

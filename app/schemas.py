@@ -216,7 +216,7 @@ class OrderHeadResponse(BaseModel):
     email_sent: bool = False
     whatsapp_sent: bool = False
     whatsapp_url: str | None = None
-    gst_number: str = "27AABCM1234F1Z1"
+    gst_number: str = "20BAFPM0160B1ZO"
 
     model_config = ConfigDict(from_attributes=True)
 

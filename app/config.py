@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     whatsapp_api_key: str = ""
     whatsapp_api_url: str = "https://graph.facebook.com/v18.0"
     whatsapp_phone_number_id: str = ""
-    gst_number: str = "27AABCM1234F1Z1"
+    gst_number: str = "20BAFPM0160B1ZO"
 
 
     @property

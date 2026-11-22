@@ -24,7 +24,7 @@ def format_whatsapp_receipt_text(order: dict[str, Any]) -> str:
     total_price = f"{float(order.get('total_price', 0)):,.2f}"
     payment_mode = order.get("payment_mode", "Cash")
     payment_status = order.get("payment_status", "success").capitalize()
-    gst_no = getattr(settings, "gst_number", "27AABCM1234F1Z1")
+    gst_no = getattr(settings, "gst_number", "20BAFPM0160B1ZO")
     order_date = order.get("order_datetime")
     if hasattr(order_date, "strftime"):
         date_str = order_date.strftime("%d-%b-%Y %I:%M %p")
