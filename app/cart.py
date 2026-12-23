@@ -5,6 +5,7 @@ from app.schemas import (
     CartItemResponse,
     CartItemUpdate,
     CartResponse,
+    ComboSelection,
     CartSyncRequest,
     UserResponse,
 )
@@ -128,6 +129,49 @@ def add_to_cart(
                 "INSERT INTO cart_items (user_id, product_id, quantity) VALUES (%s, %s, %s)",
                 (user.id, payload.product_id, payload.quantity),
             )
+
+        return _get_user_cart(conn, user.id)
+
+
+@router.post("/combo", response_model=CartResponse, status_code=status.HTTP_201_CREATED)
+def add_combo_to_cart(
+    payload: ComboSelection,
+    user: UserResponse = Depends(get_current_user),
+) -> CartResponse:
+    with get_connection() as conn:
+        _ensure_products_seeded(conn)
+
+        for product_id in payload.product_ids:
+            product = conn.execute(
+                """
+                SELECT id FROM products
+                WHERE id = %s
+                  AND status = 'active'
+                  AND (category IS NULL OR category NOT IN ('combo', 'upcoming'))
+                """,
+                (product_id,),
+            ).fetchone()
+            if not product:
+                raise HTTPException(
+                    status_code=404,
+                    detail="A selected perfume is unavailable. Please refresh and try again.",
+                )
+
+        for product_id in payload.product_ids:
+            existing = conn.execute(
+                "SELECT id, quantity FROM cart_items WHERE user_id = %s AND product_id = %s",
+                (user.id, product_id),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE cart_items SET quantity = %s WHERE id = %s",
+                    (existing["quantity"] + 1, existing["id"]),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO cart_items (user_id, product_id, quantity) VALUES (%s, %s, 1)",
+                    (user.id, product_id),
+                )
 
         return _get_user_cart(conn, user.id)
 

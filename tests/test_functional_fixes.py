@@ -211,6 +211,7 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
 
     products = client.get("/api/products?status=active")
     combo = next(product for product in products.json() if product["category"] == "combo")
+    perfumes = {product["product_name"]: product for product in products.json()}
     added_cart = client.post(
         "/api/cart",
         json={"product_id": combo["id"], "quantity": 1},
@@ -223,15 +224,29 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     )
     assert updated_cart.status_code == 200
     assert updated_cart.json()["total"] == 1500
-    assert client.get("/api/cart/count").json()["count"] == 2
+    combo_product_ids = [
+        perfumes["Mohera Belle"]["id"],
+        perfumes["Devinoire Aphira"]["id"],
+    ]
+    built_combo_cart = client.post(
+        "/api/cart/combo",
+        json={"product_ids": combo_product_ids},
+    )
+    assert built_combo_cart.status_code == 201
+    assert built_combo_cart.json()["count"] == 4
+    assert client.get("/api/cart/count").json()["count"] == 4
 
     order = client.post(
         "/api/orders/checkout",
-        json={"address_id": address_id, "payment_mode": "WhatsApp Payment"},
+        json={
+            "address_id": address_id,
+            "payment_mode": "WhatsApp Payment",
+            "combos": [{"product_ids": combo_product_ids}],
+        },
     )
     assert order.status_code == 201
     order_id = order.json()["id"]
-    assert order.json()["total_price"] == 1500
+    assert order.json()["total_price"] == 3636.55
     assert client.get("/api/cart").json()["count"] == 0
 
     history = client.get("/api/orders/my-orders")
@@ -239,7 +254,12 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     assert history.json()[0]["id"] == order_id
     detail = client.get(f"/api/orders/my-orders/{order_id}")
     assert detail.status_code == 200
-    assert len(detail.json()["items"]) == 1
+    assert len(detail.json()["items"]) == 3
+    discounted_lines = [
+        item for item in detail.json()["items"]
+        if "Build Your Combo - 5% off" in item["product_name"]
+    ]
+    assert sorted(item["unit_price"] for item in discounted_lines) == [940.5, 1196.05]
 
     review = client.post(
         f"/api/orders/{order_id}/reviews",
@@ -257,6 +277,59 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     deleted_address = client.delete(f"/api/addresses/{first_address.json()['id']}")
     assert deleted_address.status_code == 204
     assert client.get("/api/addresses").json()[0]["id"] == address_id
+
+
+def test_guest_checkout_validates_combo_items_and_applies_discount(api_client):
+    client, _ = api_client
+    products = client.get("/api/products?status=active").json()
+    perfume_ids = [
+        next(product["id"] for product in products if product["product_name"] == name)
+        for name in ("Mohera Belle", "Devinoire Aphira")
+    ]
+    checkout_details = {
+        "customer_name": "Combo Guest",
+        "phone": "0000000000",
+        "email": "",
+        "address_line1": "1 Test Street",
+        "city": "Test City",
+        "state": "Test State",
+        "pincode": "000001",
+        "items": [{"product_id": product_id, "quantity": 1} for product_id in perfume_ids],
+        "combos": [{"product_ids": perfume_ids}],
+    }
+
+    order = client.post("/api/orders/guest-checkout", json=checkout_details)
+
+    assert order.status_code == 201
+    assert order.json()["total_price"] == 2136.55
+    assert len(order.json()["items"]) == 2
+    assert all(
+        "Build Your Combo - 5% off" in item["product_name"]
+        for item in order.json()["items"]
+    )
+
+    repeated_perfume_combo = client.post(
+        "/api/orders/guest-checkout",
+        json={
+            **checkout_details,
+            "items": [{"product_id": perfume_ids[0], "quantity": 2}],
+            "combos": [{"product_ids": [perfume_ids[0], perfume_ids[0]]}],
+        },
+    )
+    assert repeated_perfume_combo.status_code == 201
+    assert repeated_perfume_combo.json()["total_price"] == 1881
+
+    invalid_combo = client.post(
+        "/api/orders/guest-checkout",
+        json={
+            **checkout_details,
+            "combos": [{"product_ids": [perfume_ids[0], perfume_ids[0]]}],
+        },
+    )
+    assert invalid_combo.status_code == 400
+    assert invalid_combo.json()["detail"] == (
+        "Each selected combo perfume must be present in your cart."
+    )
 
 
 def test_enquiry_route_is_registered_and_health_check_has_no_email_side_effect(api_client):

@@ -1,3 +1,5 @@
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -7,6 +9,7 @@ from app.database import get_connection
 from app.email_service import send_order_receipt_email
 from app.schemas import (
     CheckoutRequest,
+    ComboSelection,
     GuestCheckoutRequest,
     OrderDetailResponse,
     OrderHeadCreate,
@@ -24,6 +27,65 @@ from app.whatsapp_service import (
 )
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+
+def _round_money(value: Decimal | float) -> float:
+    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _apply_combo_discounts(
+    items: list[dict],
+    combos: list[ComboSelection],
+) -> list[dict]:
+    available_units = Counter()
+    for item in items:
+        if item.get("category") in ("combo", "upcoming"):
+            continue
+        available_units[int(item["product_id"])] += int(item["quantity"])
+
+    discounted_units = Counter()
+    for combo in combos:
+        for product_id in combo.product_ids:
+            if available_units[product_id] < 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Each selected combo perfume must be present in your cart.",
+                )
+            available_units[product_id] -= 1
+            discounted_units[product_id] += 1
+
+    order_items = []
+    for item in items:
+        order_item = dict(item)
+        product_id = int(order_item["product_id"])
+        quantity = int(order_item["quantity"])
+        price_key = "price" if "price" in order_item else "unit_price"
+        unit_price = Decimal(str(order_item[price_key]))
+        combo_quantity = discounted_units[product_id]
+        regular_quantity = quantity - combo_quantity
+
+        if regular_quantity:
+            regular_item = {
+                **order_item,
+                "quantity": regular_quantity,
+                "total_price": _round_money(unit_price * regular_quantity),
+            }
+            order_items.append(regular_item)
+
+        if combo_quantity:
+            discounted_unit_price = _round_money(unit_price * Decimal("0.95"))
+            discounted_item = {
+                **order_item,
+                "product_name": f"{order_item['product_name']} (Build Your Combo - 5% off)",
+                "quantity": combo_quantity,
+                price_key: discounted_unit_price,
+                "total_price": _round_money(
+                    Decimal(str(discounted_unit_price)) * combo_quantity
+                ),
+            }
+            order_items.append(discounted_item)
+
+    return order_items
 
 
 @router.post("", response_model=OrderHeadResponse, status_code=201)
@@ -189,7 +251,7 @@ def checkout_cart(
         cart_rows = conn.execute(
             """
             SELECT c.id, c.product_id, c.quantity, p.product_name,
-                   COALESCE(p.selling_price, p.price) AS price
+                   COALESCE(p.selling_price, p.price) AS price, p.category
             FROM cart_items c
             JOIN products p ON c.product_id = p.id
             WHERE c.user_id = %s
@@ -200,6 +262,8 @@ def checkout_cart(
 
         if not cart_rows:
             raise HTTPException(status_code=400, detail="Your cart is empty. Add products before checkout.")
+
+        order_items = _apply_combo_discounts(cart_rows, payload.combos)
 
         # 2. Resolve address
         customer_name = user.name
@@ -257,8 +321,7 @@ def checkout_cart(
             raise HTTPException(status_code=400, detail="Please select or provide a shipping address.")
 
         # 3. Calculate total
-        total_price = sum(round(float(item["price"]) * int(item["quantity"]), 2) for item in cart_rows)
-        total_price = round(total_price, 2)
+        total_price = _round_money(sum(Decimal(str(item["total_price"])) for item in order_items))
 
         # 4. Insert order_head
         payment_mode = payload.payment_mode or "Cash on Delivery"
@@ -296,7 +359,7 @@ def checkout_cart(
 
         # 5. Insert line items
         inserted_items: list[OrderDetailResponse] = []
-        for c in cart_rows:
+        for c in order_items:
             unit_price = float(c["price"])
             quantity = int(c["quantity"])
             item_total = round(unit_price * quantity, 2)
@@ -403,7 +466,7 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
         for item in payload.items:
             product = conn.execute(
                 """
-                SELECT id, product_name, COALESCE(selling_price, price) AS price
+                SELECT id, product_name, COALESCE(selling_price, price) AS price, category
                 FROM products
                 WHERE id = %s AND status = 'active'
                 """,
@@ -421,9 +484,13 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
                 "quantity": item.quantity,
                 "unit_price": unit_price,
                 "total_price": round(unit_price * item.quantity, 2),
+                "category": product["category"],
             })
 
-        total_price = round(sum(item["total_price"] for item in trusted_items), 2)
+        trusted_items = _apply_combo_discounts(trusted_items, payload.combos)
+        total_price = _round_money(
+            sum(Decimal(str(item["total_price"])) for item in trusted_items)
+        )
         head_row = conn.execute(
             """
             INSERT INTO order_head (

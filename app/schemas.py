@@ -284,6 +284,10 @@ class CartSyncRequest(BaseModel):
     items: List[CartSyncItem] = []
 
 
+class ComboSelection(BaseModel):
+    product_ids: List[int] = Field(min_length=2, max_length=2)
+
+
 # ---------------------------------------------------------------------------
 # Addresses
 # ---------------------------------------------------------------------------
@@ -337,6 +341,7 @@ class CheckoutRequest(BaseModel):
     address_id: int | None = None
     address: AddressCreate | None = None
     payment_mode: str = Field(default="Cash on Delivery", max_length=50)
+    combos: List[ComboSelection] = Field(default_factory=list)
 
 
 class GuestCheckoutItem(BaseModel):
@@ -355,6 +360,7 @@ class GuestCheckoutRequest(BaseModel):
     pincode: str = Field(min_length=1, max_length=20)
     payment_mode: str = Field(default="Cash on Delivery", max_length=50)
     items: List[GuestCheckoutItem]
+    combos: List[ComboSelection] = Field(default_factory=list)
 
 
 
