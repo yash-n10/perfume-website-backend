@@ -1026,6 +1026,7 @@ def update_order_status(
     """Admin: Update order payment or paid status."""
     updates = []
     params = []
+    should_send_payment_email = False
 
     if payload.payment_status is not None:
         st = payload.payment_status.lower()
@@ -1039,15 +1040,31 @@ def update_order_status(
             raise HTTPException(status_code=422, detail="paid_status must be 0 or 1.")
         updates.append("paid_status = %s")
         params.append(payload.paid_status)
+        if payload.paid_status == 1 and payload.payment_status is None:
+            updates.append("payment_status = %s")
+            params.append("success")
 
     if not updates:
         raise HTTPException(status_code=400, detail="No status fields provided to update.")
 
     params.append(order_id)
     with get_connection() as conn:
-        conn.execute(
-            f"UPDATE order_head SET {', '.join(updates)} WHERE id = %s",
+        where_clause = "WHERE id = %s"
+        if payload.paid_status == 1:
+            where_clause += " AND COALESCE(paid_status, 0) != 1"
+        cursor = conn.execute(
+            f"UPDATE order_head SET {', '.join(updates)} {where_clause} RETURNING id",
             tuple(params),
         )
+        should_send_payment_email = (
+            payload.paid_status == 1 and cursor.fetchone() is not None
+        )
 
-    return get_order(order_id, admin)
+    updated_order = get_order(order_id, admin)
+    if should_send_payment_email:
+        email_sent = send_order_receipt_email(
+            updated_order.model_dump(),
+            payment_received=True,
+        )
+        return updated_order.model_copy(update={"email_sent": email_sent})
+    return updated_order

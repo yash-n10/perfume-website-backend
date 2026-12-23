@@ -75,8 +75,11 @@ def send_enquiry_notification(enquiry: dict[str, str]) -> bool:
         return False
 
 
-def send_order_receipt_email(order: dict[str, Any]) -> bool:
-    """Send the order confirmation email to the customer."""
+def send_order_receipt_email(
+    order: dict[str, Any],
+    payment_received: bool = False,
+) -> bool:
+    """Send an order confirmation or payment-received email to the customer."""
     recipient = (order.get("email") or "").strip()
     if not recipient or "@" not in recipient or recipient.endswith("@mohera.com"):
         return False
@@ -90,6 +93,13 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
     total_price = f"{float(order.get('total_price', 0)):,.2f}"
     payment_mode = order.get("payment_mode", "Cash")
     payment_status = str(order.get("payment_status", "success")).capitalize()
+    email_title = "Payment Received" if payment_received else "Order Confirmation"
+    status_label = "Payment Received" if payment_received else payment_status
+    confirmation_message = (
+        "We have received and recorded your payment for this order."
+        if payment_received
+        else f"Your Order #MOH-ORD-{order_id} has been recorded."
+    )
     gst_no = getattr(settings, "gst_number", "20BAFPM0160B1ZO")
     order_date = order.get("order_datetime")
     if hasattr(order_date, "strftime"):
@@ -119,7 +129,7 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
     <html>
     <head>
         <meta charset="utf-8">
-        <title>MOHERA Order Confirmation #{order_id}</title>
+        <title>MOHERA {email_title} #{order_id}</title>
     </head>
     <body style="margin: 0; padding: 20px; background-color: #f7f5f0; font-family: 'Helvetica Neue', Arial, sans-serif;">
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 680px; margin: 0 auto; background: #ffffff; border: 1px solid #d4af37; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
@@ -138,18 +148,20 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
                     <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
                         <tr>
                             <td valign="top">
-                                <h2 style="margin: 0 0 8px; color: #1a1a1a; font-size: 18px; font-weight: 600;">Order Confirmation</h2>
+                                <h2 style="margin: 0 0 8px; color: #1a1a1a; font-size: 18px; font-weight: 600;">{email_title}</h2>
                                 <p style="margin: 0; color: #666; font-size: 13px;">Order No: <strong style="color: #1a1a1a;">#MOH-ORD-{order_id}</strong></p>
                                 <p style="margin: 4px 0 0; color: #666; font-size: 13px;">Date: {date_str}</p>
                             </td>
                             <td valign="top" style="text-align: right;">
                                 <span style="display: inline-block; padding: 4px 12px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 20px; font-size: 12px; font-weight: 600; text-transform: uppercase;">
-                                    {payment_status}
+                                    {status_label}
                                 </span>
                                 <p style="margin: 6px 0 0; color: #777; font-size: 12px;">Paid via: {payment_mode}</p>
                             </td>
                         </tr>
                     </table>
+
+                    <p style="margin: 0 0 20px; color: #333; font-size: 14px;">{confirmation_message}</p>
 
                     <!-- Customer Info Box -->
                     <div style="background: #faf8f5; border: 1px solid #e8dfd3; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
@@ -214,14 +226,14 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
     """
 
     message = EmailMessage()
-    message["Subject"] = f"Order Confirmation #MOH-ORD-{order_id} | MOHERA Eau de Parfum"
+    message["Subject"] = f"{email_title} #MOH-ORD-{order_id} | MOHERA Eau de Parfum"
     message["From"] = settings.smtp_from_email
     message["To"] = recipient
     message.set_content(
         f"Dear {customer_name},\n\n"
-        f"Order Confirmation #MOH-ORD-{order_id}\n\n"
+        f"{email_title} #MOH-ORD-{order_id}\n\n"
         "Thank you for choosing MOHERA Eau de Parfum.\n"
-        f"Your Order #MOH-ORD-{order_id} has been recorded.\n"
+        f"{confirmation_message}\n"
         f"Grand Total: INR {total_price} ({payment_mode} - {payment_status})\n\n"
         "This is a computer-generated receipt. No signature is required."
     )

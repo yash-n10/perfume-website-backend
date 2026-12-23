@@ -19,7 +19,11 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "send_otp_email",
         lambda email, code, purpose="verification": sent_codes.append((email, code)),
     )
-    monkeypatch.setattr(orders, "send_order_receipt_email", lambda order: False)
+    monkeypatch.setattr(
+        orders,
+        "send_order_receipt_email",
+        lambda order, payment_received=False: False,
+    )
     monkeypatch.setattr(orders, "send_order_receipt_whatsapp", lambda order: False)
     monkeypatch.setattr(enquiries, "send_enquiry_notification", lambda enquiry: False)
 
@@ -423,6 +427,29 @@ def test_order_email_uses_order_confirmation_and_eau_de_parfum_wording(monkeypat
     assert "Haute Parfumerie" not in html_content
     assert "Authorized Signatory" not in html_content
 
+    assert email_service.send_order_receipt_email(
+        {
+            "id": 42,
+            "customer_name": "Test Customer",
+            "email": "customer@example.com",
+            "phone": "0000000000",
+            "address": "1 Test Street",
+            "total_price": 1259,
+            "payment_mode": "Cash",
+            "payment_status": "success",
+            "items": [],
+        },
+        payment_received=True,
+    )
+    payment_message = sent_messages[1]
+    assert payment_message["Subject"] == (
+        "Payment Received #MOH-ORD-42 | MOHERA Eau de Parfum"
+    )
+    assert "We have received and recorded your payment" in (
+        payment_message.get_body("plain").get_content()
+    )
+    assert "Payment Received" in payment_message.get_body("html").get_content()
+
 
 def test_create_order_returns_each_line_item_once(api_client):
     client, _ = api_client
@@ -450,3 +477,65 @@ def test_create_order_returns_each_line_item_once(api_client):
 
     assert response.status_code == 201
     assert len(response.json()["items"]) == 1
+
+
+def test_admin_payment_confirmation_sends_email_once(api_client, monkeypatch):
+    client, _ = api_client
+    login = client.post(
+        "/api/admin/login",
+        json={"username": "admin", "password": "Yash#1008"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    created = client.post(
+        "/api/orders",
+        json={
+            "customer_name": "Payment Test Customer",
+            "phone": "0000000000",
+            "email": "customer@example.com",
+            "address": "1 Test Street",
+            "total_price": 50,
+            "payment_mode": "Cash",
+            "send_email": False,
+            "send_whatsapp": False,
+            "items": [
+                {
+                    "product_name": "Payment Test Product",
+                    "quantity": 1,
+                    "unit_price": 50,
+                    "total_price": 50,
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201
+
+    email_attempts = []
+    monkeypatch.setattr(
+        orders,
+        "send_order_receipt_email",
+        lambda order, payment_received=False: email_attempts.append(
+            (order, payment_received)
+        ) or True,
+    )
+    payload = {"payment_status": "success", "paid_status": 1}
+    first_confirmation = client.patch(
+        f"/api/orders/{created.json()['id']}/status",
+        json=payload,
+        headers=headers,
+    )
+    repeated_confirmation = client.patch(
+        f"/api/orders/{created.json()['id']}/status",
+        json=payload,
+        headers=headers,
+    )
+
+    assert first_confirmation.status_code == 200
+    assert first_confirmation.json()["paid_status"] == 1
+    assert first_confirmation.json()["payment_status"] == "success"
+    assert first_confirmation.json()["email_sent"] is True
+    assert repeated_confirmation.status_code == 200
+    assert repeated_confirmation.json()["email_sent"] is False
+    assert len(email_attempts) == 1
+    assert email_attempts[0][1] is True
