@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import auth, database, enquiries, orders
+from app import auth, database, email_service, enquiries, orders
 from app.config import settings
 from app.main import app
 
@@ -75,6 +75,75 @@ def test_signup_and_password_reset_work_with_sqlite(api_client):
         "/api/auth/login",
         json={"email": email, "password": "UpdatedPass123"},
     ).status_code == 200
+
+
+def test_registration_reports_existing_email(api_client):
+    client, sent_codes = api_client
+    email = "registered@example.com"
+    assert client.post("/api/auth/send-otp", json={"email": email}).status_code == 200
+    assert client.post(
+        "/api/auth/verify-otp",
+        json={"email": email, "code": sent_codes[-1][1]},
+    ).status_code == 200
+    assert client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Registered Customer",
+            "email": email,
+            "phone": "0000000000",
+            "password": "RegisteredPass123",
+            "confirm_password": "RegisteredPass123",
+        },
+    ).status_code == 201
+
+    duplicate_otp = client.post("/api/auth/send-otp", json={"email": email})
+    duplicate_signup = client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Registered Customer",
+            "email": email,
+            "phone": "0000000000",
+            "password": "RegisteredPass123",
+            "confirm_password": "RegisteredPass123",
+        },
+    )
+
+    expected_detail = "This email is already registered. Please log in instead."
+    assert duplicate_otp.status_code == 409
+    assert duplicate_otp.json()["detail"] == expected_detail
+    assert duplicate_signup.status_code == 409
+    assert duplicate_signup.json()["detail"] == expected_detail
+
+
+def test_send_otp_reports_smtp_recipient_rejection(api_client, monkeypatch):
+    client, _ = api_client
+
+    class RefusingSMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def send_message(self, message):
+            return {
+                message["To"]: (550, b"Recipient address rejected"),
+            }
+
+    monkeypatch.setattr(email_service.settings, "smtp_host", "smtp.test")
+    monkeypatch.setattr(email_service.settings, "smtp_from_email", "noreply@mohera.in")
+    monkeypatch.setattr(email_service.settings, "smtp_username", "")
+    monkeypatch.setattr(email_service.settings, "smtp_use_tls", False)
+    monkeypatch.setattr(email_service.smtplib, "SMTP", RefusingSMTP)
+    monkeypatch.setattr(auth, "send_otp_email", email_service.send_otp_email)
+
+    response = client.post("/api/auth/send-otp", json={"email": "customer@example.com"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Could not send the verification email."
 
 
 def test_authenticated_cart_checkout_profile_and_address_book(api_client):

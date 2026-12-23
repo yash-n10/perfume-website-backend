@@ -111,7 +111,10 @@ def send_otp(payload: OtpSendRequest) -> OtpSendResponse:
             (email,),
         ).fetchone()
         if existing_user:
-            raise HTTPException(status_code=409, detail="An account with this email already exists.")
+            raise HTTPException(
+                status_code=409,
+                detail="This email is already registered. Please log in instead.",
+            )
 
     _issue_otp(email)
 
@@ -174,6 +177,16 @@ def signup(payload: SignupRequest) -> AuthResponse:
 
     try:
         with get_connection() as connection:
+            existing_user = connection.execute(
+                "SELECT id FROM users WHERE lower(email) = %s",
+                (email,),
+            ).fetchone()
+            if existing_user:
+                raise HTTPException(
+                    status_code=409,
+                    detail="This email is already registered. Please log in instead.",
+                )
+
             now = datetime.now(timezone.utc)
             challenge = connection.execute(
                 """
@@ -202,7 +215,10 @@ def signup(payload: SignupRequest) -> AuthResponse:
                 (name, email, phone, hash_password(payload.password), challenge["verified_at"]),
             ).fetchone()
     except UniqueViolation as exc:
-        raise HTTPException(status_code=409, detail="An account with this email already exists.") from exc
+        raise HTTPException(
+            status_code=409,
+            detail="This email is already registered. Please log in instead.",
+        ) from exc
 
     user_response = UserResponse.model_validate(user)
     token = create_access_token(user_response.id, str(user_response.email))

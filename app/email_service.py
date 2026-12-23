@@ -29,7 +29,9 @@ def send_otp_email(recipient: str, code: str, purpose: str = "verification") -> 
             server.starttls(context=ssl.create_default_context())
         if settings.smtp_username:
             server.login(settings.smtp_username, settings.smtp_password)
-        server.send_message(message)
+        refused_recipients = server.send_message(message)
+        if refused_recipients:
+            raise smtplib.SMTPRecipientsRefused(refused_recipients)
 
 
 def send_enquiry_notification(enquiry: dict[str, str]) -> bool:
