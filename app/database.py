@@ -14,6 +14,8 @@ except ImportError:
 from app.config import settings
 
 SQLITE_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "local_app.db")
+MOHERA_PRICE_MIGRATION = "2026-12-23-set-mohera-product-prices"
+MOHERA_COMBO_MIGRATION = "2026-12-23-add-mohera-discovery-combo"
 
 
 def init_sqlite_db(conn: sqlite3.Connection) -> None:
@@ -73,10 +75,44 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             product_name TEXT NOT NULL,
             price REAL NOT NULL DEFAULT 0.00,
+            selling_price REAL NOT NULL DEFAULT 0.00,
+            category TEXT NOT NULL DEFAULT 'other',
             image TEXT,
             description TEXT,
             status TEXT NOT NULL DEFAULT 'active',
             add_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    product_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(products)").fetchall()
+    }
+    if "selling_price" not in product_columns:
+        conn.execute("ALTER TABLE products ADD COLUMN selling_price REAL")
+    if "category" not in product_columns:
+        conn.execute("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'other'")
+    conn.execute(
+        "UPDATE products SET selling_price = price WHERE selling_price IS NULL"
+    )
+    conn.execute(
+        """
+        UPDATE products
+        SET category = CASE
+            WHEN lower(product_name) LIKE 'mohera discovery combo%' THEN 'combo'
+            WHEN lower(product_name) IN ('mohera belle', 'mohera elan') THEN 'female'
+            WHEN lower(product_name) IN ('mohera drive', 'mohera titan') THEN 'male'
+            WHEN lower(product_name) = 'mohera luna' THEN 'upcoming'
+            WHEN lower(product_name) LIKE 'devinoire %' THEN 'devinoire'
+            ELSE category
+        END
+        WHERE category = 'other'
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS app_migrations (
+            migration_name TEXT PRIMARY KEY,
+            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """
     )
@@ -185,25 +221,73 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
     count_row = cursor.fetchone()
     if count_row and count_row[0] == 0:
         default_products = [
-            ("Mohera Belle", 2499.00, "/products/belle_poster.jpeg", "Grace captured in every drop. Designed for the effortlessly elegant woman.", "active"),
-            ("Mohera Elan", 2499.00, "/products/elan_poster.jpeg", "Vivacious. Bold. Unapologetically you. High-energy fragrance.", "active"),
-            ("Mohera Drive", 2499.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
-            ("Mohera Titan", 2499.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
-            ("Mohera Luna", 2799.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
-            ("Devinoire Aphira", 2999.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
-            ("Devinoire Ares", 2999.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
-            ("Devinoire Athena", 2999.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
-            ("Devinoire Hades", 2999.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
-            ("Devinoire Hera", 2999.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
-            ("Devinoire Nereus", 2999.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
-            ("Devinoire Orion", 2999.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
-            ("Devinoire Sephora", 2999.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
+            ("Mohera Belle", 1100.00, 990.00, "/products/belle_poster.jpeg", "Grace captured in every drop. Designed for the effortlessly elegant woman.", "active"),
+            ("Mohera Elan", 1100.00, 990.00, "/products/elan_poster.jpeg", "Vivacious. Bold. Unapologetically you. High-energy fragrance.", "active"),
+            ("Mohera Drive", 1100.00, 990.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
+            ("Mohera Titan", 1100.00, 990.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
+            ("Mohera Luna", 1100.00, 990.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
+            ("Devinoire Aphira", 990.00, 990.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
+            ("Devinoire Ares", 990.00, 990.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
+            ("Devinoire Athena", 990.00, 990.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
+            ("Devinoire Hades", 990.00, 990.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
+            ("Devinoire Hera", 990.00, 990.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
+            ("Devinoire Nereus", 990.00, 990.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
+            ("Devinoire Orion", 990.00, 990.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
+            ("Devinoire Sephora", 990.00, 990.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
         ]
         for prod in default_products:
             conn.execute(
-                "INSERT INTO products (product_name, price, image, description, status) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO products (product_name, price, selling_price, image, description, status) VALUES (?, ?, ?, ?, ?, ?)",
                 prod,
             )
+
+    migration_applied = conn.execute(
+        "SELECT 1 FROM app_migrations WHERE migration_name = ?",
+        (MOHERA_PRICE_MIGRATION,),
+    ).fetchone()
+    if not migration_applied:
+        conn.execute(
+            "UPDATE products SET price = ?, selling_price = ? "
+            "WHERE substr(lower(product_name), 1, 7) = 'mohera '",
+            (1100.00, 990.00),
+        )
+        conn.execute(
+            "INSERT INTO app_migrations (migration_name) VALUES (?)",
+            (MOHERA_PRICE_MIGRATION,),
+        )
+
+    combo_migration_applied = conn.execute(
+        "SELECT 1 FROM app_migrations WHERE migration_name = ?",
+        (MOHERA_COMBO_MIGRATION,),
+    ).fetchone()
+    if not combo_migration_applied:
+        combo = conn.execute(
+            "SELECT id FROM products WHERE lower(product_name) = lower(?)",
+            ("Mohera Discovery Combo (4 × 8 ml)",),
+        ).fetchone()
+        combo_values = (
+            800.00,
+            750.00,
+            "combo",
+            "/products/pack_main_image.png",
+            "The Mohera Discovery Combo brings together Elan, Belle, Titan, and Drive in four travel-ready 8 ml spray vials—built for shifting moods, climates, and occasions without committing to a single bottle. From bright citrus and crisp florals to warm spices and deep woods, each vial delivers the full character of the house in a format made for carry-ons, desk drawers, and gifting.",
+            "active",
+        )
+        if combo:
+            conn.execute(
+                "UPDATE products SET price = ?, selling_price = ?, category = ?, image = ?, description = ?, status = ? WHERE id = ?",
+                (*combo_values, combo["id"]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO products (product_name, price, selling_price, category, image, description, status) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("Mohera Discovery Combo (4 × 8 ml)", *combo_values),
+            )
+        conn.execute(
+            "INSERT INTO app_migrations (migration_name) VALUES (?)",
+            (MOHERA_COMBO_MIGRATION,),
+        )
 
     conn.commit()
 
@@ -333,10 +417,17 @@ def get_connection() -> Generator:
                             id SERIAL PRIMARY KEY,
                             product_name VARCHAR(255) NOT NULL,
                             price NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+                            selling_price NUMERIC(10, 2),
+                            category VARCHAR(50) NOT NULL DEFAULT 'other',
                             image VARCHAR(500),
                             description TEXT,
                             status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
                             add_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        );
+
+                        CREATE TABLE IF NOT EXISTS app_migrations (
+                            migration_name VARCHAR(255) PRIMARY KEY,
+                            applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
                         );
 
                         CREATE TABLE IF NOT EXISTS order_head (
@@ -401,6 +492,25 @@ def get_connection() -> Generator:
 
                         ALTER TABLE order_head ADD COLUMN IF NOT EXISTS user_id INT REFERENCES users(id);
                         ALTER TABLE order_details ADD COLUMN IF NOT EXISTS product_id INT REFERENCES products(id);
+                        ALTER TABLE products ADD COLUMN IF NOT EXISTS selling_price NUMERIC(10, 2);
+                        ALTER TABLE products ADD COLUMN IF NOT EXISTS category VARCHAR(50) NOT NULL DEFAULT 'other';
+                        """
+                    )
+                    cur.execute(
+                        "UPDATE products SET selling_price = price WHERE selling_price IS NULL;"
+                    )
+                    cur.execute(
+                        """
+                        UPDATE products
+                        SET category = CASE
+                            WHEN lower(product_name) LIKE 'mohera discovery combo%' THEN 'combo'
+                            WHEN lower(product_name) IN ('mohera belle', 'mohera elan') THEN 'female'
+                            WHEN lower(product_name) IN ('mohera drive', 'mohera titan') THEN 'male'
+                            WHEN lower(product_name) = 'mohera luna' THEN 'upcoming'
+                            WHEN lower(product_name) LIKE 'devinoire %' THEN 'devinoire'
+                            ELSE category
+                        END
+                        WHERE category = 'other';
                         """
                     )
                     cur.execute("SELECT id FROM admins WHERE lower(username) = 'admin' LIMIT 1;")
@@ -422,25 +532,77 @@ def get_connection() -> Generator:
                     total_prods = p_count.get("total", 0) if isinstance(p_count, dict) else (p_count[0] if p_count else 0)
                     if total_prods == 0:
                         default_products = [
-                            ("Mohera Belle", 2499.00, "/products/belle_poster.jpeg", "Grace captured in every drop. Designed for the effortlessly elegant woman.", "active"),
-                            ("Mohera Elan", 2499.00, "/products/elan_poster.jpeg", "Vivacious. Bold. Unapologetically you. High-energy fragrance.", "active"),
-                            ("Mohera Drive", 2499.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
-                            ("Mohera Titan", 2499.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
-                            ("Mohera Luna", 2799.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
-                            ("Devinoire Aphira", 2999.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
-                            ("Devinoire Ares", 2999.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
-                            ("Devinoire Athena", 2999.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
-                            ("Devinoire Hades", 2999.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
-                            ("Devinoire Hera", 2999.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
-                            ("Devinoire Nereus", 2999.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
-                            ("Devinoire Orion", 2999.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
-                            ("Devinoire Sephora", 2999.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
+                            ("Mohera Belle", 1100.00, 990.00, "/products/belle_poster.jpeg", "Grace captured in every drop. Designed for the effortlessly elegant woman.", "active"),
+                            ("Mohera Elan", 1100.00, 990.00, "/products/elan_poster.jpeg", "Vivacious. Bold. Unapologetically you. High-energy fragrance.", "active"),
+                            ("Mohera Drive", 1100.00, 990.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
+                            ("Mohera Titan", 1100.00, 990.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
+                            ("Mohera Luna", 1100.00, 990.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
+                            ("Devinoire Aphira", 990.00, 990.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
+                            ("Devinoire Ares", 990.00, 990.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
+                            ("Devinoire Athena", 990.00, 990.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
+                            ("Devinoire Hades", 990.00, 990.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
+                            ("Devinoire Hera", 990.00, 990.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
+                            ("Devinoire Nereus", 990.00, 990.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
+                            ("Devinoire Orion", 990.00, 990.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
+                            ("Devinoire Sephora", 990.00, 990.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
                         ]
                         for p in default_products:
                             cur.execute(
-                                "INSERT INTO products (product_name, price, image, description, status) VALUES (%s, %s, %s, %s, %s);",
+                                "INSERT INTO products (product_name, price, selling_price, image, description, status) VALUES (%s, %s, %s, %s, %s, %s);",
                                 p,
                             )
+                    cur.execute(
+                        "SELECT 1 FROM app_migrations WHERE migration_name = %s;",
+                        (MOHERA_PRICE_MIGRATION,),
+                    )
+                    if not cur.fetchone():
+                        cur.execute(
+                            "UPDATE products SET price = %s, selling_price = %s "
+                            "WHERE substr(lower(product_name), 1, 7) = 'mohera ';",
+                            (1100.00, 990.00),
+                        )
+                        cur.execute(
+                            "INSERT INTO app_migrations (migration_name) VALUES (%s) ON CONFLICT (migration_name) DO NOTHING;",
+                            (MOHERA_PRICE_MIGRATION,),
+                        )
+
+                    cur.execute(
+                        "SELECT 1 FROM app_migrations WHERE migration_name = %s;",
+                        (MOHERA_COMBO_MIGRATION,),
+                    )
+                    if not cur.fetchone():
+                        combo_name = "Mohera Discovery Combo (4 × 8 ml)"
+                        combo_description = (
+                            "The Mohera Discovery Combo brings together Elan, Belle, Titan, and Drive in four travel-ready 8 ml spray vials—built for shifting moods, climates, and occasions without committing to a single bottle. From bright citrus and crisp florals to warm spices and deep woods, each vial delivers the full character of the house in a format made for carry-ons, desk drawers, and gifting."
+                        )
+                        cur.execute(
+                            "SELECT id FROM products WHERE lower(product_name) = lower(%s) LIMIT 1;",
+                            (combo_name,),
+                        )
+                        existing_combo = cur.fetchone()
+                        combo_values = (
+                            800.00,
+                            750.00,
+                            "combo",
+                            "/products/pack_main_image.png",
+                            combo_description,
+                            "active",
+                        )
+                        if existing_combo:
+                            cur.execute(
+                                "UPDATE products SET price = %s, selling_price = %s, category = %s, image = %s, description = %s, status = %s WHERE id = %s;",
+                                (*combo_values, existing_combo["id"]),
+                            )
+                        else:
+                            cur.execute(
+                                "INSERT INTO products (product_name, price, selling_price, category, image, description, status) "
+                                "VALUES (%s, %s, %s, %s, %s, %s, %s);",
+                                (combo_name, *combo_values),
+                            )
+                        cur.execute(
+                            "INSERT INTO app_migrations (migration_name) VALUES (%s) ON CONFLICT (migration_name) DO NOTHING;",
+                            (MOHERA_COMBO_MIGRATION,),
+                        )
                 connection.commit()
             except Exception:
                 connection.rollback()

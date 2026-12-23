@@ -1,0 +1,241 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import auth, database, orders
+from app.config import settings
+from app.main import app
+
+
+@pytest.fixture
+def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    sent_codes: list[tuple[str, str]] = []
+    monkeypatch.setattr(database, "SQLITE_DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setattr(settings, "database_url", "")
+    monkeypatch.setattr(settings, "jwt_secret", "isolated-functional-test-secret-32-bytes")
+    monkeypatch.setattr(
+        auth,
+        "send_otp_email",
+        lambda email, code, purpose="verification": sent_codes.append((email, code)),
+    )
+    monkeypatch.setattr(orders, "send_order_receipt_email", lambda order: False)
+    monkeypatch.setattr(orders, "send_order_receipt_whatsapp", lambda order: False)
+
+    with TestClient(app) as client:
+        yield client, sent_codes
+
+
+def test_signup_and_password_reset_work_with_sqlite(api_client):
+    client, sent_codes = api_client
+    email = "customer@example.com"
+
+    sent = client.post("/api/auth/send-otp", json={"email": email})
+    assert sent.status_code == 200
+    verified = client.post(
+        "/api/auth/verify-otp",
+        json={"email": email, "code": sent_codes[-1][1]},
+    )
+    assert verified.status_code == 200
+
+    signup = client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Test Customer",
+            "email": email,
+            "phone": "0000000000",
+            "password": "OriginalPass123",
+            "confirm_password": "OriginalPass123",
+        },
+    )
+    assert signup.status_code == 201
+
+    reset_sent = client.post("/api/auth/password-reset/send-otp", json={"email": email})
+    assert reset_sent.status_code == 200
+    reset = client.post(
+        "/api/auth/password-reset",
+        json={
+            "email": email,
+            "code": sent_codes[-1][1],
+            "new_password": "UpdatedPass123",
+            "confirm_password": "UpdatedPass123",
+        },
+    )
+    assert reset.status_code == 200
+    assert client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "OriginalPass123"},
+    ).status_code == 401
+    assert client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "UpdatedPass123"},
+    ).status_code == 200
+
+
+def test_authenticated_cart_checkout_profile_and_address_book(api_client):
+    client, sent_codes = api_client
+    email = "profile-customer@example.com"
+
+    sent = client.post("/api/auth/send-otp", json={"email": email})
+    assert sent.status_code == 200
+    verified = client.post(
+        "/api/auth/verify-otp",
+        json={"email": email, "code": sent_codes[-1][1]},
+    )
+    assert verified.status_code == 200
+    signup = client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Profile Customer",
+            "email": email,
+            "phone": "0000000000",
+            "password": "ProfilePass123",
+            "confirm_password": "ProfilePass123",
+        },
+    )
+    assert signup.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "ProfilePass123"},
+    )
+    assert login.status_code == 200
+    client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
+    current_user = client.get("/api/auth/me")
+    assert current_user.status_code == 200
+    assert current_user.json()["email"] == email
+
+    address_data = {
+        "label": "Home",
+        "full_name": "Profile Customer",
+        "phone": "0000000000",
+        "address_line1": "1 Test Street",
+        "city": "Test City",
+        "state": "Test State",
+        "pincode": "000001",
+    }
+    first_address = client.post("/api/addresses", json=address_data)
+    assert first_address.status_code == 201
+    assert first_address.json()["is_default"] is True
+    second_address = client.post(
+        "/api/addresses",
+        json={**address_data, "label": "Office", "address_line1": "2 Test Street"},
+    )
+    assert second_address.status_code == 201
+    address_id = second_address.json()["id"]
+
+    updated_address = client.patch(
+        f"/api/addresses/{address_id}",
+        json={"city": "Updated City"},
+    )
+    assert updated_address.status_code == 200
+    assert updated_address.json()["city"] == "Updated City"
+    default_address = client.patch(f"/api/addresses/{address_id}/default")
+    assert default_address.status_code == 200
+    assert default_address.json()["is_default"] is True
+    assert client.get("/api/addresses").json()[0]["id"] == address_id
+
+    products = client.get("/api/products?status=active")
+    combo = next(product for product in products.json() if product["category"] == "combo")
+    added_cart = client.post(
+        "/api/cart",
+        json={"product_id": combo["id"], "quantity": 1},
+    )
+    assert added_cart.status_code == 201
+    cart_item_id = added_cart.json()["items"][0]["id"]
+    updated_cart = client.patch(
+        f"/api/cart/{cart_item_id}",
+        json={"quantity": 2},
+    )
+    assert updated_cart.status_code == 200
+    assert updated_cart.json()["total"] == 1500
+    assert client.get("/api/cart/count").json()["count"] == 2
+
+    order = client.post(
+        "/api/orders/checkout",
+        json={"address_id": address_id, "payment_mode": "WhatsApp Payment"},
+    )
+    assert order.status_code == 201
+    order_id = order.json()["id"]
+    assert order.json()["total_price"] == 1500
+    assert client.get("/api/cart").json()["count"] == 0
+
+    history = client.get("/api/orders/my-orders")
+    assert history.status_code == 200
+    assert history.json()[0]["id"] == order_id
+    detail = client.get(f"/api/orders/my-orders/{order_id}")
+    assert detail.status_code == 200
+    assert len(detail.json()["items"]) == 1
+
+    review = client.post(
+        f"/api/orders/{order_id}/reviews",
+        json={
+            "product_id": combo["id"],
+            "product_name": combo["product_name"],
+            "rating": 5,
+            "review_title": "Test",
+            "comment": "A test review.",
+        },
+    )
+    assert review.status_code == 201
+    assert len(client.get("/api/orders/reviews/my").json()) == 1
+
+    deleted_address = client.delete(f"/api/addresses/{first_address.json()['id']}")
+    assert deleted_address.status_code == 204
+    assert client.get("/api/addresses").json()[0]["id"] == address_id
+
+
+def test_enquiry_route_is_registered_and_health_check_has_no_email_side_effect(api_client):
+    client, _ = api_client
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok", "database": "connected"}
+
+    enquiry = client.post(
+        "/api/enquiries",
+        json={
+            "name": "Test Customer",
+            "email": "customer@example.com",
+            "phone": "0000000000",
+            "enquiry": "Isolated enquiry test",
+        },
+    )
+    assert enquiry.status_code == 201
+    assert enquiry.json()["status"] == "new"
+
+
+def test_guest_checkout_uses_database_product_price_and_name(api_client):
+    client, _ = api_client
+    products = client.get("/api/products?status=active")
+    assert products.status_code == 200
+    combo = next(product for product in products.json() if product["category"] == "combo")
+
+    response = client.post(
+        "/api/orders/guest-checkout",
+        json={
+            "customer_name": "Guest Customer",
+            "phone": "0000000000",
+            "email": "",
+            "address_line1": "1 Test Street",
+            "city": "Test City",
+            "state": "Test State",
+            "pincode": "000001",
+            "payment_mode": "WhatsApp Payment",
+            "items": [
+                {
+                    "product_id": combo["id"],
+                    "quantity": 2,
+                    "product_name": "Forged Product Name",
+                    "unit_price": 1,
+                    "total_price": 2,
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    order = response.json()
+    assert order["total_price"] == 1500
+    assert order["payment_mode"] == "WhatsApp Payment"
+    assert order["items"][0]["unit_price"] == 750
+    assert order["items"][0]["product_name"] == combo["product_name"]

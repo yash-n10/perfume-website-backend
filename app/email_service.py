@@ -9,16 +9,18 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
-def send_otp_email(recipient: str, code: str) -> None:
+def send_otp_email(recipient: str, code: str, purpose: str = "verification") -> None:
     if not settings.smtp_host or not settings.smtp_from_email:
         raise RuntimeError("SMTP_HOST and SMTP_FROM_EMAIL must be configured.")
 
+    subject = "Your MOHERA password reset code" if purpose == "password reset" else "Your MOHERA verification code"
+    code_label = "password reset code" if purpose == "password reset" else "verification code"
     message = EmailMessage()
-    message["Subject"] = "Your MOHERA verification code"
+    message["Subject"] = subject
     message["From"] = settings.smtp_from_email
     message["To"] = recipient
     message.set_content(
-        f"Your MOHERA verification code is {code}. "
+        f"Your MOHERA {code_label} is {code}. "
         f"It expires in {settings.otp_expiration_minutes} minutes."
     )
 

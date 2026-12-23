@@ -14,19 +14,19 @@ router = APIRouter(prefix="/api/cart", tags=["cart"])
 
 
 DEFAULT_MOHERA_PRODUCTS = [
-    ("Mohera Belle", 2499.00, "/products/belle_poster.jpeg", "Grace captured in every drop. Designed for the effortlessly elegant woman.", "active"),
-    ("Mohera Elan", 2499.00, "/products/elan_poster.jpeg", "Vivacious. Bold. Unapologetically you. High-energy fragrance.", "active"),
-    ("Mohera Drive", 2499.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
-    ("Mohera Titan", 2499.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
-    ("Mohera Luna", 2799.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
-    ("Devinoire Aphira", 2999.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
-    ("Devinoire Ares", 2999.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
-    ("Devinoire Athena", 2999.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
-    ("Devinoire Hades", 2999.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
-    ("Devinoire Hera", 2999.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
-    ("Devinoire Nereus", 2999.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
-    ("Devinoire Orion", 2999.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
-    ("Devinoire Sephora", 2999.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
+    ("Mohera Belle", 1100.00, 990.00, "/products/belle_poster.jpeg", "Grace captured in every drop. Designed for the effortlessly elegant woman.", "active"),
+    ("Mohera Elan", 1100.00, 990.00, "/products/elan_poster.jpeg", "Vivacious. Bold. Unapologetically you. High-energy fragrance.", "active"),
+    ("Mohera Drive", 1100.00, 990.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
+    ("Mohera Titan", 1100.00, 990.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
+    ("Mohera Luna", 1100.00, 990.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
+    ("Devinoire Aphira", 990.00, 990.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
+    ("Devinoire Ares", 990.00, 990.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
+    ("Devinoire Athena", 990.00, 990.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
+    ("Devinoire Hades", 990.00, 990.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
+    ("Devinoire Hera", 990.00, 990.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
+    ("Devinoire Nereus", 990.00, 990.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
+    ("Devinoire Orion", 990.00, 990.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
+    ("Devinoire Sephora", 990.00, 990.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
 ]
 
 
@@ -37,7 +37,7 @@ def _ensure_products_seeded(conn) -> None:
         if total == 0:
             for p in DEFAULT_MOHERA_PRODUCTS:
                 conn.execute(
-                    "INSERT INTO products (product_name, price, image, description, status) VALUES (%s, %s, %s, %s, %s)",
+                    "INSERT INTO products (product_name, price, selling_price, image, description, status) VALUES (%s, %s, %s, %s, %s, %s)",
                     p,
                 )
     except Exception:
@@ -46,7 +46,8 @@ def _ensure_products_seeded(conn) -> None:
 
 def _get_user_cart(conn, user_id: int) -> CartResponse:
     query = """
-        SELECT c.id, c.product_id, c.quantity, p.product_name, p.price, p.image
+        SELECT c.id, c.product_id, c.quantity, p.product_name,
+               COALESCE(p.selling_price, p.price) AS price, p.image
         FROM cart_items c
         JOIN products p ON c.product_id = p.id
         WHERE c.user_id = %s

@@ -193,7 +193,8 @@ def checkout_cart(
         # 1. Fetch cart items
         cart_rows = conn.execute(
             """
-            SELECT c.id, c.product_id, c.quantity, p.product_name, p.price
+            SELECT c.id, c.product_id, c.quantity, p.product_name,
+                   COALESCE(p.selling_price, p.price) AS price
             FROM cart_items c
             JOIN products p ON c.product_id = p.id
             WHERE c.user_id = %s
@@ -400,12 +401,34 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
     parts.append(f"{payload.city.strip()}, {payload.state.strip()} - {payload.pincode.strip()}")
     shipping_address = ", ".join(parts)
 
-    total_price = sum(item.total_price for item in payload.items)
-    total_price = round(total_price, 2)
-
     payment_mode = payload.payment_mode or "Cash on Delivery"
 
     with get_connection() as conn:
+        trusted_items = []
+        for item in payload.items:
+            product = conn.execute(
+                """
+                SELECT id, product_name, COALESCE(selling_price, price) AS price
+                FROM products
+                WHERE id = %s AND status = 'active'
+                """,
+                (item.product_id,),
+            ).fetchone()
+            if not product:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A product in your cart is no longer available. Please refresh your cart.",
+                )
+            unit_price = float(product["price"])
+            trusted_items.append({
+                "product_id": product["id"],
+                "product_name": product["product_name"],
+                "quantity": item.quantity,
+                "unit_price": unit_price,
+                "total_price": round(unit_price * item.quantity, 2),
+            })
+
+        total_price = round(sum(item["total_price"] for item in trusted_items), 2)
         head_row = conn.execute(
             """
             INSERT INTO order_head (
@@ -435,7 +458,7 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
         order_id = head_row["id"]
 
         inserted_items: list[OrderDetailResponse] = []
-        for item in payload.items:
+        for item in trusted_items:
             detail_row = conn.execute(
                 """
                 INSERT INTO order_details (
@@ -446,11 +469,11 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
                 """,
                 (
                     order_id,
-                    item.product_id,
-                    item.product_name.strip(),
-                    item.quantity,
-                    item.unit_price,
-                    item.total_price,
+                    item["product_id"],
+                    item["product_name"].strip(),
+                    item["quantity"],
+                    item["unit_price"],
+                    item["total_price"],
                 ),
             ).fetchone()
             inserted_items.append(OrderDetailResponse.model_validate(detail_row))

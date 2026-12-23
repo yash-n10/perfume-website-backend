@@ -31,8 +31,13 @@ Interactive API docs are available at `http://localhost:8000/docs`.
 - `POST /api/auth/verify-otp` with `{ "email": "name@example.com", "code": "1234" }` verifies the latest code.
 - `POST /api/auth/signup` with `{ "name": "Full Name", "email": "name@example.com", "phone": "+1 555 0100", "password": "...", "confirm_password": "..." }` creates the account after verification and returns a bearer token.
 - `POST /api/auth/login` with `{ "email": "name@example.com", "password": "..." }` returns a bearer token.
+- `POST /api/auth/password-reset/send-otp` sends a password-reset code when an account exists for the email.
+- `POST /api/auth/password-reset` with `{ "email": "name@example.com", "code": "1234", "new_password": "...", "confirm_password": "..." }` resets the password.
 - `GET /api/auth/me` returns the signed-in user. Send `Authorization: Bearer <access_token>`.
 - `POST /api/enquiries` with `{ "name": "Full Name", "email": "name@example.com", "phone": "+1 555 0100", "enquiry": "Your message" }` saves an enquiry without requiring login.
-- `GET /api/health` checks database connectivity.
+- Cart, address-book, and authenticated order endpoints require a bearer token. Guest checkout accepts product IDs and quantities; the API loads current product names and prices from the database.
+- `GET /api/health` checks database connectivity only; it does not send email.
 
-Configure `CORS_ORIGINS` as a comma-separated list of the frontend origins, including the deployed frontend URL. The current React forms are still demo-only and need to call these endpoints to persist data.
+Checkout supports Cash on Delivery and WhatsApp payment assistance. WhatsApp payment assistance creates a pending order, then displays the order ID, WhatsApp QR code, and a prefilled WhatsApp message so the customer can continue with the team. No online payment gateway is connected.
+
+Configure `CORS_ORIGINS` as a comma-separated list of the frontend origins, including the deployed frontend URL. The React authentication, enquiry, cart, address, and checkout flows call these API endpoints.

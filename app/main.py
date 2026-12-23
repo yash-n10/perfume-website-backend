@@ -7,7 +7,6 @@ from app.auth import router as auth_router
 from app.cart import router as cart_router
 from app.config import settings
 from app.database import get_connection
-from app.email_service import send_otp_email
 from app.enquiries import router as enquiries_router
 from app.orders import router as orders_router
 from app.products import router as products_router
@@ -33,6 +32,7 @@ app.include_router(addresses_router)
 app.include_router(orders_router)
 app.include_router(products_router)
 app.include_router(admin_router)
+app.include_router(enquiries_router)
 
 
 @app.get("/")
@@ -48,17 +48,12 @@ def read_root() -> dict[str, str]:
 
 @app.get("/api/health")
 def health_check() -> dict[str, str]:
-    # 1. Check database connectivity
     with get_connection() as connection:
         connection.execute("SELECT 1")
-    
-    # 2. Send test email to verify Gmail SMTP functionality
-    send_otp_email("narayanyash10@gmail.com", "HEALTH-CHECK")
-    
+
     return {
         "status": "ok",
         "database": "connected",
-        "email": "test email sent to narayanyash10@gmail.com"
     }
 
 

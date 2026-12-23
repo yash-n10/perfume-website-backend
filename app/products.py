@@ -25,13 +25,15 @@ def create_product(
     with get_connection() as conn:
         row = conn.execute(
             """
-            INSERT INTO products (product_name, price, image, description, status)
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING id, product_name, price, image, description, status, add_time
+            INSERT INTO products (product_name, price, selling_price, category, image, description, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            RETURNING id, product_name, price, selling_price, category, image, description, status, add_time
             """,
             (
                 payload.product_name.strip(),
                 payload.price,
+                payload.selling_price if payload.selling_price is not None else payload.price,
+                payload.category or "other",
                 payload.image.strip() if payload.image else None,
                 payload.description.strip() if payload.description else None,
                 status,
@@ -54,13 +56,13 @@ def list_products(
     with get_connection() as conn:
         if status:
             rows = conn.execute(
-                "SELECT id, product_name, price, image, description, status, add_time "
+                "SELECT id, product_name, price, selling_price, category, image, description, status, add_time "
                 "FROM products WHERE status = %s ORDER BY add_time DESC",
                 (status.lower(),),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT id, product_name, price, image, description, status, add_time "
+                "SELECT id, product_name, price, selling_price, category, image, description, status, add_time "
                 "FROM products ORDER BY add_time DESC"
             ).fetchall()
 
@@ -74,7 +76,7 @@ def get_product(product_id: int) -> ProductResponse:
     """
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id, product_name, price, image, description, status, add_time "
+            "SELECT id, product_name, price, selling_price, category, image, description, status, add_time "
             "FROM products WHERE id = %s",
             (product_id,),
         ).fetchone()
@@ -103,13 +105,17 @@ def update_product(
         row = conn.execute(
             """
             UPDATE products
-            SET product_name = %s, price = %s, image = %s, description = %s, status = %s
+            SET product_name = %s, price = %s, selling_price = %s,
+                category = COALESCE(%s, category),
+                image = %s, description = %s, status = %s
             WHERE id = %s
-            RETURNING id, product_name, price, image, description, status, add_time
+            RETURNING id, product_name, price, selling_price, category, image, description, status, add_time
             """,
             (
                 payload.product_name.strip(),
                 payload.price,
+                payload.selling_price if payload.selling_price is not None else payload.price,
+                payload.category,
                 payload.image.strip() if payload.image else None,
                 payload.description.strip() if payload.description else None,
                 status,
