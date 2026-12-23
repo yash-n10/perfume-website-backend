@@ -19,14 +19,14 @@ DEFAULT_MOHERA_PRODUCTS = [
     ("Mohera Drive", 1100.00, 990.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
     ("Mohera Titan", 1100.00, 990.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
     ("Mohera Luna", 1100.00, 990.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
-    ("Devinoire Aphira", 990.00, 990.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
-    ("Devinoire Ares", 990.00, 990.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
-    ("Devinoire Athena", 990.00, 990.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
-    ("Devinoire Hades", 990.00, 990.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
-    ("Devinoire Hera", 990.00, 990.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
-    ("Devinoire Nereus", 990.00, 990.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
-    ("Devinoire Orion", 990.00, 990.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
-    ("Devinoire Sephora", 990.00, 990.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
+    ("Devinoire Aphira", 1259.00, 1259.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
+    ("Devinoire Ares", 1259.00, 1259.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
+    ("Devinoire Athena", 1259.00, 1259.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
+    ("Devinoire Hades", 1259.00, 1259.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
+    ("Devinoire Hera", 1259.00, 1259.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
+    ("Devinoire Nereus", 1259.00, 1259.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
+    ("Devinoire Orion", 1259.00, 1259.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
+    ("Devinoire Sephora", 1259.00, 1259.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
 ]
 
 

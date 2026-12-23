@@ -239,3 +239,21 @@ def test_guest_checkout_uses_database_product_price_and_name(api_client):
     assert order["payment_mode"] == "WhatsApp Payment"
     assert order["items"][0]["unit_price"] == 750
     assert order["items"][0]["product_name"] == combo["product_name"]
+
+
+def test_devinoire_products_have_updated_selling_prices(api_client):
+    client, _ = api_client
+
+    response = client.get("/api/products")
+
+    assert response.status_code == 200
+    devinoire_products = [
+        product
+        for product in response.json()
+        if product["product_name"].lower().startswith("devinoire ")
+    ]
+    assert len(devinoire_products) == 8
+    assert all(
+        product["price"] == 1259 and product["selling_price"] == 1259
+        for product in devinoire_products
+    )

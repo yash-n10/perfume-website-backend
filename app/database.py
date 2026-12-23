@@ -16,6 +16,7 @@ from app.config import settings
 SQLITE_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "local_app.db")
 MOHERA_PRICE_MIGRATION = "2026-12-23-set-mohera-product-prices"
 MOHERA_COMBO_MIGRATION = "2026-12-23-add-mohera-discovery-combo"
+DEVINOIRE_PRICE_MIGRATION = "2026-12-23-set-devinoire-product-prices"
 
 
 def init_sqlite_db(conn: sqlite3.Connection) -> None:
@@ -226,14 +227,14 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
             ("Mohera Drive", 1100.00, 990.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
             ("Mohera Titan", 1100.00, 990.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
             ("Mohera Luna", 1100.00, 990.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
-            ("Devinoire Aphira", 990.00, 990.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
-            ("Devinoire Ares", 990.00, 990.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
-            ("Devinoire Athena", 990.00, 990.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
-            ("Devinoire Hades", 990.00, 990.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
-            ("Devinoire Hera", 990.00, 990.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
-            ("Devinoire Nereus", 990.00, 990.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
-            ("Devinoire Orion", 990.00, 990.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
-            ("Devinoire Sephora", 990.00, 990.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
+            ("Devinoire Aphira", 1259.00, 1259.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
+            ("Devinoire Ares", 1259.00, 1259.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
+            ("Devinoire Athena", 1259.00, 1259.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
+            ("Devinoire Hades", 1259.00, 1259.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
+            ("Devinoire Hera", 1259.00, 1259.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
+            ("Devinoire Nereus", 1259.00, 1259.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
+            ("Devinoire Orion", 1259.00, 1259.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
+            ("Devinoire Sephora", 1259.00, 1259.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
         ]
         for prod in default_products:
             conn.execute(
@@ -254,6 +255,21 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
         conn.execute(
             "INSERT INTO app_migrations (migration_name) VALUES (?)",
             (MOHERA_PRICE_MIGRATION,),
+        )
+
+    devinoire_migration_applied = conn.execute(
+        "SELECT 1 FROM app_migrations WHERE migration_name = ?",
+        (DEVINOIRE_PRICE_MIGRATION,),
+    ).fetchone()
+    if not devinoire_migration_applied:
+        conn.execute(
+            "UPDATE products SET price = ?, selling_price = ? "
+            "WHERE lower(product_name) LIKE 'devinoire %'",
+            (1259.00, 1259.00),
+        )
+        conn.execute(
+            "INSERT INTO app_migrations (migration_name) VALUES (?)",
+            (DEVINOIRE_PRICE_MIGRATION,),
         )
 
     combo_migration_applied = conn.execute(
@@ -537,14 +553,14 @@ def get_connection() -> Generator:
                             ("Mohera Drive", 1100.00, 990.00, "/products/drive_poster.jpeg", "Fuel your ambition. Built for the modern man with relentless momentum.", "active"),
                             ("Mohera Titan", 1100.00, 990.00, "/products/titan_poster.jpeg", "A presence carved in strength. Rich cedar, dark leather, and subtle warm spices.", "active"),
                             ("Mohera Luna", 1100.00, 990.00, "/products/luna_poster.jpeg", "Grace and allure for unforgettable evenings. Luminous, ethereal top notes.", "active"),
-                            ("Devinoire Aphira", 990.00, 990.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
-                            ("Devinoire Ares", 990.00, 990.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
-                            ("Devinoire Athena", 990.00, 990.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
-                            ("Devinoire Hades", 990.00, 990.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
-                            ("Devinoire Hera", 990.00, 990.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
-                            ("Devinoire Nereus", 990.00, 990.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
-                            ("Devinoire Orion", 990.00, 990.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
-                            ("Devinoire Sephora", 990.00, 990.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
+                            ("Devinoire Aphira", 1259.00, 1259.00, "/products/devinoire/aphira.jpeg", "Devinoire luxury fragrance collection - Aphira.", "active"),
+                            ("Devinoire Ares", 1259.00, 1259.00, "/products/devinoire/ares.jpeg", "Devinoire luxury fragrance collection - Ares.", "active"),
+                            ("Devinoire Athena", 1259.00, 1259.00, "/products/devinoire/athena.jpeg", "Devinoire luxury fragrance collection - Athena.", "active"),
+                            ("Devinoire Hades", 1259.00, 1259.00, "/products/devinoire/hades.jpeg", "Devinoire luxury fragrance collection - Hades.", "active"),
+                            ("Devinoire Hera", 1259.00, 1259.00, "/products/devinoire/hera.jpeg", "Devinoire luxury fragrance collection - Hera.", "active"),
+                            ("Devinoire Nereus", 1259.00, 1259.00, "/products/devinoire/nereus.jpeg", "Devinoire luxury fragrance collection - Nereus.", "active"),
+                            ("Devinoire Orion", 1259.00, 1259.00, "/products/devinoire/orion.jpeg", "Devinoire luxury fragrance collection - Orion.", "active"),
+                            ("Devinoire Sephora", 1259.00, 1259.00, "/products/devinoire/sephora.jpeg", "Devinoire luxury fragrance collection - Sephora.", "active"),
                         ]
                         for p in default_products:
                             cur.execute(
@@ -564,6 +580,21 @@ def get_connection() -> Generator:
                         cur.execute(
                             "INSERT INTO app_migrations (migration_name) VALUES (%s) ON CONFLICT (migration_name) DO NOTHING;",
                             (MOHERA_PRICE_MIGRATION,),
+                        )
+
+                    cur.execute(
+                        "SELECT 1 FROM app_migrations WHERE migration_name = %s;",
+                        (DEVINOIRE_PRICE_MIGRATION,),
+                    )
+                    if not cur.fetchone():
+                        cur.execute(
+                            "UPDATE products SET price = %s, selling_price = %s "
+                            "WHERE lower(product_name) LIKE 'devinoire %';",
+                            (1259.00, 1259.00),
+                        )
+                        cur.execute(
+                            "INSERT INTO app_migrations (migration_name) VALUES (%s) ON CONFLICT (migration_name) DO NOTHING;",
+                            (DEVINOIRE_PRICE_MIGRATION,),
                         )
 
                     cur.execute(
