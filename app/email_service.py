@@ -197,6 +197,7 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
                     <!-- Note -->
                     <div style="margin-top: 30px; padding: 14px 18px; background: #fffcf5; border-left: 3px solid #b48c20; border-radius: 4px; font-size: 12px; color: #666;">
                         Thank you for your patronage. Every MOHERA bottle is bottled and packed with precision. Keep stored away from direct sunlight for supreme longevity.
+                        <br><strong>This is a computer-generated receipt. No signature is required.</strong>
                     </div>
                 </td>
             </tr>
@@ -222,7 +223,7 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
         "Thank you for choosing MOHERA Eau de Parfum.\n"
         f"Your Order #MOH-ORD-{order_id} has been recorded.\n"
         f"Grand Total: INR {total_price} ({payment_mode} - {payment_status})\n\n"
-        f"Warm regards,\nMOHERA Fragrances"
+        "This is a computer-generated receipt. No signature is required."
     )
     message.add_alternative(html_content, subtype="html")
 

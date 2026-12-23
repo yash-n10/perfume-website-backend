@@ -417,8 +417,11 @@ def test_order_email_uses_order_confirmation_and_eau_de_parfum_wording(monkeypat
     html_content = message.get_body("html").get_content()
     assert "Order Confirmation" in plain_text
     assert "MOHERA Eau de Parfum" in plain_text
+    assert "This is a computer-generated receipt. No signature is required." in plain_text
+    assert "This is a computer-generated receipt. No signature is required." in html_content
     assert "Tax Invoice" not in html_content
     assert "Haute Parfumerie" not in html_content
+    assert "Authorized Signatory" not in html_content
 
 
 def test_create_order_returns_each_line_item_once(api_client):
