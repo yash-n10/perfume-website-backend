@@ -28,9 +28,34 @@ from app.whatsapp_service import (
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
+SAME_DAY_DELIVERY_CITIES = {
+    "delhi",
+    "new delhi",
+    "noida",
+    "greater noida",
+    "ghaziabad",
+    "gurgaon",
+    "gurugram",
+}
+
 
 def _round_money(value: Decimal | float) -> float:
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _get_delivery_charge(delivery_method: str, city: str) -> Decimal:
+    if delivery_method == "same_day":
+        normalized_city = " ".join(city.casefold().split())
+        if (
+            normalized_city not in SAME_DAY_DELIVERY_CITIES
+            and not normalized_city.endswith(" delhi")
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Same-day delivery is available only in Delhi, Noida, Ghaziabad, and Gurgaon.",
+            )
+        return Decimal("100.00")
+    return Decimal("60.00")
 
 
 def _apply_combo_discounts(
@@ -127,7 +152,7 @@ def create_order(payload: OrderHeadCreate) -> OrderHeadResponse:
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING
                 id, user_id, customer_name, phone, email, address,
-                order_type, total_price, payment_mode,
+                order_type, total_price, delivery_method, delivery_charge, payment_mode,
                 payment_status, paid_status, order_datetime
             """,
             (
@@ -184,6 +209,8 @@ def create_order(payload: OrderHeadCreate) -> OrderHeadResponse:
         "address": head_row["address"],
         "order_type": head_row["order_type"],
         "total_price": head_row["total_price"],
+        "delivery_method": head_row["delivery_method"],
+        "delivery_charge": head_row["delivery_charge"],
         "payment_mode": head_row["payment_mode"],
         "payment_status": head_row["payment_status"],
         "paid_status": head_row["paid_status"],
@@ -220,6 +247,8 @@ def create_order(payload: OrderHeadCreate) -> OrderHeadResponse:
         address=head_row["address"],
         order_type=head_row["order_type"],
         total_price=head_row["total_price"],
+        delivery_method=head_row["delivery_method"],
+        delivery_charge=head_row["delivery_charge"],
         payment_mode=head_row["payment_mode"],
         payment_status=head_row["payment_status"],
         paid_status=head_row["paid_status"],
@@ -270,6 +299,7 @@ def checkout_cart(
         phone = user.phone
         email = str(user.email)
         shipping_address = ""
+        delivery_city = ""
 
         if payload.address_id:
             addr = conn.execute(
@@ -280,6 +310,7 @@ def checkout_cart(
                 raise HTTPException(status_code=404, detail="Selected delivery address not found.")
             customer_name = addr["full_name"]
             phone = addr["phone"]
+            delivery_city = addr["city"]
             parts = [addr["address_line1"]]
             if addr.get("address_line2"):
                 parts.append(addr["address_line2"])
@@ -289,6 +320,7 @@ def checkout_cart(
             a = payload.address
             customer_name = a.full_name
             phone = a.phone
+            delivery_city = a.city
             parts = [a.address_line1]
             if a.address_line2:
                 parts.append(a.address_line2)
@@ -321,7 +353,10 @@ def checkout_cart(
             raise HTTPException(status_code=400, detail="Please select or provide a shipping address.")
 
         # 3. Calculate total
-        total_price = _round_money(sum(Decimal(str(item["total_price"])) for item in order_items))
+        delivery_charge = _get_delivery_charge(payload.delivery_method, delivery_city)
+        total_price = _round_money(
+            sum(Decimal(str(item["total_price"])) for item in order_items) + delivery_charge
+        )
 
         # 4. Insert order_head
         payment_mode = payload.payment_mode or "Cash on Delivery"
@@ -329,13 +364,13 @@ def checkout_cart(
             """
             INSERT INTO order_head (
                 user_id, customer_name, phone, email, address,
-                order_type, total_price, payment_mode,
+                order_type, total_price, delivery_method, delivery_charge, payment_mode,
                 payment_status, paid_status
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING
                 id, user_id, customer_name, phone, email, address,
-                order_type, total_price, payment_mode,
+                order_type, total_price, delivery_method, delivery_charge, payment_mode,
                 payment_status, paid_status, order_datetime
             """,
             (
@@ -346,6 +381,8 @@ def checkout_cart(
                 shipping_address.strip(),
                 "online",
                 total_price,
+                payload.delivery_method,
+                float(delivery_charge),
                 payment_mode.strip(),
                 "pending",
                 0,
@@ -394,6 +431,8 @@ def checkout_cart(
         "address": head_row["address"],
         "order_type": head_row["order_type"],
         "total_price": head_row["total_price"],
+        "delivery_method": head_row["delivery_method"],
+        "delivery_charge": head_row["delivery_charge"],
         "payment_mode": head_row["payment_mode"],
         "payment_status": head_row["payment_status"],
         "paid_status": head_row["paid_status"],
@@ -429,6 +468,8 @@ def checkout_cart(
         address=head_row["address"],
         order_type=head_row["order_type"],
         total_price=head_row["total_price"],
+        delivery_method=head_row["delivery_method"],
+        delivery_charge=head_row["delivery_charge"],
         payment_mode=head_row["payment_mode"],
         payment_status=head_row["payment_status"],
         paid_status=head_row["paid_status"],
@@ -460,6 +501,7 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
     shipping_address = ", ".join(parts)
 
     payment_mode = payload.payment_mode or "Cash on Delivery"
+    delivery_charge = _get_delivery_charge(payload.delivery_method, payload.city)
 
     with get_connection() as conn:
         trusted_items = []
@@ -490,18 +532,19 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
         trusted_items = _apply_combo_discounts(trusted_items, payload.combos)
         total_price = _round_money(
             sum(Decimal(str(item["total_price"])) for item in trusted_items)
+            + delivery_charge
         )
         head_row = conn.execute(
             """
             INSERT INTO order_head (
                 user_id, customer_name, phone, email, address,
-                order_type, total_price, payment_mode,
+                order_type, total_price, delivery_method, delivery_charge, payment_mode,
                 payment_status, paid_status
             )
-            VALUES (NULL, %s, %s, %s, %s, 'online', %s, %s, 'pending', 0)
+            VALUES (NULL, %s, %s, %s, %s, 'online', %s, %s, %s, %s, 'pending', 0)
             RETURNING
                 id, user_id, customer_name, phone, email, address,
-                order_type, total_price, payment_mode,
+                order_type, total_price, delivery_method, delivery_charge, payment_mode,
                 payment_status, paid_status, order_datetime
             """,
             (
@@ -510,6 +553,8 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
                 payload.email.strip().lower() if payload.email else "",
                 shipping_address.strip(),
                 total_price,
+                payload.delivery_method,
+                float(delivery_charge),
                 payment_mode.strip(),
             ),
         ).fetchone()
@@ -548,6 +593,8 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
         "address": head_row["address"],
         "order_type": head_row["order_type"],
         "total_price": head_row["total_price"],
+        "delivery_method": head_row["delivery_method"],
+        "delivery_charge": head_row["delivery_charge"],
         "payment_mode": head_row["payment_mode"],
         "payment_status": head_row["payment_status"],
         "paid_status": head_row["paid_status"],
@@ -583,6 +630,8 @@ def guest_checkout(payload: GuestCheckoutRequest) -> OrderHeadResponse:
         address=head_row["address"],
         order_type=head_row["order_type"],
         total_price=head_row["total_price"],
+        delivery_method=head_row["delivery_method"],
+        delivery_charge=head_row["delivery_charge"],
         payment_mode=head_row["payment_mode"],
         payment_status=head_row["payment_status"],
         paid_status=head_row["paid_status"],
@@ -606,7 +655,7 @@ def get_my_orders(
         head_rows = conn.execute(
             """
             SELECT id, user_id, customer_name, phone, email, address,
-                   order_type, total_price, payment_mode,
+                   order_type, total_price, delivery_method, delivery_charge, payment_mode,
                    payment_status, paid_status, order_datetime
             FROM order_head
             WHERE user_id = %s OR lower(email) = %s
@@ -662,6 +711,8 @@ def get_my_orders(
                 "address": h["address"],
                 "order_type": h["order_type"],
                 "total_price": h["total_price"],
+                "delivery_method": h["delivery_method"],
+                "delivery_charge": h["delivery_charge"],
                 "payment_mode": h["payment_mode"],
                 "payment_status": h["payment_status"],
                 "paid_status": h["paid_status"],
@@ -683,6 +734,8 @@ def get_my_orders(
                     address=h["address"],
                     order_type=h["order_type"],
                     total_price=h["total_price"],
+                    delivery_method=h["delivery_method"],
+                    delivery_charge=h["delivery_charge"],
                     payment_mode=h["payment_mode"],
                     payment_status=h["payment_status"],
                     paid_status=h["paid_status"],
@@ -711,7 +764,7 @@ def get_my_order_detail(
         h = conn.execute(
             """
             SELECT id, user_id, customer_name, phone, email, address,
-                   order_type, total_price, payment_mode,
+                   order_type, total_price, delivery_method, delivery_charge, payment_mode,
                    payment_status, paid_status, order_datetime
             FROM order_head
             WHERE id = %s AND (user_id = %s OR lower(email) = %s)
@@ -767,6 +820,8 @@ def get_my_order_detail(
             "address": h["address"],
             "order_type": h["order_type"],
             "total_price": h["total_price"],
+            "delivery_method": h["delivery_method"],
+            "delivery_charge": h["delivery_charge"],
             "payment_mode": h["payment_mode"],
             "payment_status": h["payment_status"],
             "paid_status": h["paid_status"],
@@ -787,6 +842,8 @@ def get_my_order_detail(
             address=h["address"],
             order_type=h["order_type"],
             total_price=h["total_price"],
+            delivery_method=h["delivery_method"],
+            delivery_charge=h["delivery_charge"],
             payment_mode=h["payment_mode"],
             payment_status=h["payment_status"],
             paid_status=h["paid_status"],
@@ -947,7 +1004,7 @@ def list_orders(
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         query = f"""
             SELECT id, customer_name, phone, email, address,
-                   order_type, total_price, payment_mode,
+                   order_type, total_price, delivery_method, delivery_charge, payment_mode,
                    payment_status, paid_status, order_datetime
             FROM order_head
             {where_clause}
@@ -978,6 +1035,8 @@ def list_orders(
                 "address": h["address"],
                 "order_type": h["order_type"],
                 "total_price": h["total_price"],
+                "delivery_method": h["delivery_method"],
+                "delivery_charge": h["delivery_charge"],
                 "payment_mode": h["payment_mode"],
                 "payment_status": h["payment_status"],
                 "paid_status": h["paid_status"],
@@ -999,6 +1058,8 @@ def list_orders(
                     address=h["address"],
                     order_type=h["order_type"],
                     total_price=h["total_price"],
+                    delivery_method=h["delivery_method"],
+                    delivery_charge=h["delivery_charge"],
                     payment_mode=h["payment_mode"],
                     payment_status=h["payment_status"],
                     paid_status=h["paid_status"],
@@ -1024,7 +1085,7 @@ def get_order(
         h = conn.execute(
             """
             SELECT id, customer_name, phone, email, address,
-                   order_type, total_price, payment_mode,
+                   order_type, total_price, delivery_method, delivery_charge, payment_mode,
                    payment_status, paid_status, order_datetime
             FROM order_head
             WHERE id = %s
@@ -1054,6 +1115,8 @@ def get_order(
             "address": h["address"],
             "order_type": h["order_type"],
             "total_price": h["total_price"],
+            "delivery_method": h["delivery_method"],
+            "delivery_charge": h["delivery_charge"],
             "payment_mode": h["payment_mode"],
             "payment_status": h["payment_status"],
             "paid_status": h["paid_status"],
@@ -1074,6 +1137,8 @@ def get_order(
             address=h["address"],
             order_type=h["order_type"],
             total_price=h["total_price"],
+            delivery_method=h["delivery_method"],
+            delivery_charge=h["delivery_charge"],
             payment_mode=h["payment_mode"],
             payment_status=h["payment_status"],
             paid_status=h["paid_status"],

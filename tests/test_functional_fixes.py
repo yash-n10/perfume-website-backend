@@ -246,7 +246,9 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     )
     assert order.status_code == 201
     order_id = order.json()["id"]
-    assert order.json()["total_price"] == 3636.55
+    assert order.json()["total_price"] == 3696.55
+    assert order.json()["delivery_method"] == "standard"
+    assert order.json()["delivery_charge"] == 60
     assert client.get("/api/cart").json()["count"] == 0
 
     history = client.get("/api/orders/my-orders")
@@ -277,6 +279,23 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     deleted_address = client.delete(f"/api/addresses/{first_address.json()['id']}")
     assert deleted_address.status_code == 204
     assert client.get("/api/addresses").json()[0]["id"] == address_id
+    noida_address = client.patch(
+        f"/api/addresses/{address_id}",
+        json={"city": "Noida"},
+    )
+    assert noida_address.status_code == 200
+    assert client.post(
+        "/api/cart",
+        json={"product_id": perfumes["Mohera Belle"]["id"], "quantity": 1},
+    ).status_code == 201
+    same_day_order = client.post(
+        "/api/orders/checkout",
+        json={"address_id": address_id, "delivery_method": "same_day"},
+    )
+    assert same_day_order.status_code == 201
+    assert same_day_order.json()["delivery_method"] == "same_day"
+    assert same_day_order.json()["delivery_charge"] == 100
+    assert same_day_order.json()["total_price"] == 1090
 
 
 def test_guest_checkout_validates_combo_items_and_applies_discount(api_client):
@@ -301,7 +320,9 @@ def test_guest_checkout_validates_combo_items_and_applies_discount(api_client):
     order = client.post("/api/orders/guest-checkout", json=checkout_details)
 
     assert order.status_code == 201
-    assert order.json()["total_price"] == 2136.55
+    assert order.json()["total_price"] == 2196.55
+    assert order.json()["delivery_method"] == "standard"
+    assert order.json()["delivery_charge"] == 60
     assert len(order.json()["items"]) == 2
     assert all(
         "Build Your Combo - 5% off" in item["product_name"]
@@ -317,7 +338,32 @@ def test_guest_checkout_validates_combo_items_and_applies_discount(api_client):
         },
     )
     assert repeated_perfume_combo.status_code == 201
-    assert repeated_perfume_combo.json()["total_price"] == 1881
+    assert repeated_perfume_combo.json()["total_price"] == 1941
+
+    same_day_order = client.post(
+        "/api/orders/guest-checkout",
+        json={
+            **checkout_details,
+            "city": "Gurugram",
+            "delivery_method": "same_day",
+        },
+    )
+    assert same_day_order.status_code == 201
+    assert same_day_order.json()["total_price"] == 2236.55
+    assert same_day_order.json()["delivery_method"] == "same_day"
+    assert same_day_order.json()["delivery_charge"] == 100
+
+    unavailable_same_day = client.post(
+        "/api/orders/guest-checkout",
+        json={
+            **checkout_details,
+            "delivery_method": "same_day",
+        },
+    )
+    assert unavailable_same_day.status_code == 400
+    assert unavailable_same_day.json()["detail"] == (
+        "Same-day delivery is available only in Delhi, Noida, Ghaziabad, and Gurgaon."
+    )
 
     invalid_combo = client.post(
         "/api/orders/guest-checkout",
@@ -383,7 +429,7 @@ def test_guest_checkout_uses_database_product_price_and_name(api_client):
 
     assert response.status_code == 201
     order = response.json()
-    assert order["total_price"] == 1500
+    assert order["total_price"] == 1560
     assert order["payment_mode"] == "WhatsApp Payment"
     assert order["items"][0]["unit_price"] == 750
     assert order["items"][0]["product_name"] == combo["product_name"]

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List
+from typing import List, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -225,6 +225,8 @@ class OrderHeadResponse(BaseModel):
     address: str
     order_type: str
     total_price: float
+    delivery_method: str = "standard"
+    delivery_charge: float = 0.0
     payment_mode: str
     payment_status: str
     paid_status: int
@@ -341,6 +343,7 @@ class CheckoutRequest(BaseModel):
     address_id: int | None = None
     address: AddressCreate | None = None
     payment_mode: str = Field(default="Cash on Delivery", max_length=50)
+    delivery_method: Literal["standard", "same_day"] = "standard"
     combos: List[ComboSelection] = Field(default_factory=list)
 
 
@@ -359,6 +362,7 @@ class GuestCheckoutRequest(BaseModel):
     state: str = Field(min_length=1, max_length=100)
     pincode: str = Field(min_length=1, max_length=20)
     payment_mode: str = Field(default="Cash on Delivery", max_length=50)
+    delivery_method: Literal["standard", "same_day"] = "standard"
     items: List[GuestCheckoutItem]
     combos: List[ComboSelection] = Field(default_factory=list)
 

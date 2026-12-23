@@ -137,6 +137,8 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
             address TEXT NOT NULL,
             order_type TEXT NOT NULL DEFAULT 'online',
             total_price REAL NOT NULL DEFAULT 0.00,
+            delivery_method TEXT NOT NULL DEFAULT 'standard',
+            delivery_charge REAL NOT NULL DEFAULT 0.00,
             payment_mode TEXT NOT NULL,
             payment_status TEXT NOT NULL DEFAULT 'pending',
             paid_status INTEGER NOT NULL DEFAULT 0,
@@ -205,6 +207,18 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
     # Check if user_id exists in order_head
     try:
         conn.execute("ALTER TABLE order_head ADD COLUMN user_id INTEGER REFERENCES users(id)")
+    except Exception:
+        pass
+    try:
+        conn.execute(
+            "ALTER TABLE order_head ADD COLUMN delivery_method TEXT NOT NULL DEFAULT 'standard'"
+        )
+    except Exception:
+        pass
+    try:
+        conn.execute(
+            "ALTER TABLE order_head ADD COLUMN delivery_charge REAL NOT NULL DEFAULT 0.00"
+        )
     except Exception:
         pass
     # Check if product_id exists in order_details
@@ -466,6 +480,8 @@ def get_connection() -> Generator:
                             address TEXT NOT NULL,
                             order_type VARCHAR(50) NOT NULL DEFAULT 'online',
                             total_price NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+                            delivery_method VARCHAR(20) NOT NULL DEFAULT 'standard',
+                            delivery_charge NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
                             payment_mode VARCHAR(50) NOT NULL,
                             payment_status VARCHAR(50) NOT NULL DEFAULT 'pending',
                             paid_status INT NOT NULL DEFAULT 0,
@@ -519,6 +535,8 @@ def get_connection() -> Generator:
                         );
 
                         ALTER TABLE order_head ADD COLUMN IF NOT EXISTS user_id INT REFERENCES users(id);
+                        ALTER TABLE order_head ADD COLUMN IF NOT EXISTS delivery_method VARCHAR(20) NOT NULL DEFAULT 'standard';
+                        ALTER TABLE order_head ADD COLUMN IF NOT EXISTS delivery_charge NUMERIC(10, 2) NOT NULL DEFAULT 0.00;
                         ALTER TABLE order_details ADD COLUMN IF NOT EXISTS product_id INT REFERENCES products(id);
                         ALTER TABLE products ADD COLUMN IF NOT EXISTS selling_price NUMERIC(10, 2);
                         ALTER TABLE products ADD COLUMN IF NOT EXISTS category VARCHAR(50) NOT NULL DEFAULT 'other';

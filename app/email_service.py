@@ -103,6 +103,19 @@ def send_order_receipt_email(
         else f"Your Order #MOH-ORD-{order_id} has been recorded."
     )
     gst_no = getattr(settings, "gst_number", "20BAFPM0160B1ZO")
+    delivery_charge = float(order.get("delivery_charge", 0) or 0)
+    delivery_method = order.get("delivery_method", "standard")
+    delivery_label = "Same-day delivery" if delivery_method == "same_day" else "Standard delivery"
+    delivery_row_html = (
+        f"""
+        <tr>
+            <td style="padding: 4px 0; color: #666;">{delivery_label}:</td>
+            <td style="padding: 4px 0; color: #1a1a1a; text-align: right;">₹{delivery_charge:,.2f}</td>
+        </tr>
+        """
+        if delivery_charge > 0
+        else ""
+    )
     order_date = order.get("order_datetime")
     if hasattr(order_date, "strftime"):
         date_str = order_date.strftime("%d %B %Y, %I:%M %p")
@@ -199,6 +212,7 @@ def send_order_receipt_email(
                                         <td style="padding: 4px 0; color: #666;">Taxes (GST Included):</td>
                                         <td style="padding: 4px 0; color: #1a1a1a; text-align: right;">18% Included</td>
                                     </tr>
+                                    {delivery_row_html}
                                     <tr>
                                         <td style="padding: 8px 0; border-top: 2px solid #b48c20; font-size: 16px; font-weight: 700; color: #1a1a1a;">Grand Total:</td>
                                         <td style="padding: 8px 0; border-top: 2px solid #b48c20; font-size: 18px; font-weight: 700; color: #b48c20; text-align: right;">₹{total_price}</td>

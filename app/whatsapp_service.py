@@ -25,6 +25,14 @@ def format_whatsapp_receipt_text(order: dict[str, Any]) -> str:
     payment_mode = order.get("payment_mode", "Cash")
     payment_status = order.get("payment_status", "success").capitalize()
     gst_no = getattr(settings, "gst_number", "20BAFPM0160B1ZO")
+    delivery_charge = float(order.get("delivery_charge", 0) or 0)
+    delivery_method = order.get("delivery_method", "standard")
+    delivery_label = "Same-day delivery" if delivery_method == "same_day" else "Standard delivery"
+    delivery_summary = (
+        f"*{delivery_label}:* ₹{delivery_charge:,.2f}\n"
+        if delivery_charge > 0
+        else ""
+    )
     order_date = order.get("order_datetime")
     if hasattr(order_date, "strftime"):
         date_str = order_date.strftime("%d-%b-%Y %I:%M %p")
@@ -53,7 +61,7 @@ def format_whatsapp_receipt_text(order: dict[str, Any]) -> str:
 *ORDER DETAILS:*
 {items_text}
 ------------------------------------
-*Grand Total:* ₹{total_price}
+{delivery_summary}*Grand Total:* ₹{total_price}
 *Payment:* {payment_mode} ({payment_status})
 
 Thank you for selecting MOHERA. Your bespoke fragrance is being prepared with utmost artisanal precision.
