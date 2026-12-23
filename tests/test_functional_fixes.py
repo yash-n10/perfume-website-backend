@@ -257,3 +257,67 @@ def test_devinoire_products_have_updated_selling_prices(api_client):
         product["price"] == 1259 and product["selling_price"] == 1259
         for product in devinoire_products
     )
+
+
+def test_admin_can_report_and_update_enquiries(api_client):
+    client, _ = api_client
+    login = client.post(
+        "/api/admin/login",
+        json={"username": "admin", "password": "Yash#1008"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    enquiry = client.post(
+        "/api/enquiries",
+        json={
+            "name": "Admin Report Customer",
+            "email": "report-customer@example.com",
+            "phone": "0000000000",
+            "enquiry": "Check enquiry reporting.",
+        },
+    )
+    assert enquiry.status_code == 201
+
+    report = client.get("/api/admin/enquiries/report", headers=headers)
+    assert report.status_code == 200
+    reported_enquiry = next(
+        item for item in report.json() if item["id"] == enquiry.json()["id"]
+    )
+    assert reported_enquiry["updated_at"] is not None
+
+    updated = client.patch(
+        f"/api/admin/enquiries/{enquiry.json()['id']}/status",
+        headers=headers,
+        json={"status": "resolved"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "resolved"
+
+
+def test_create_order_returns_each_line_item_once(api_client):
+    client, _ = api_client
+
+    response = client.post(
+        "/api/orders",
+        json={
+            "customer_name": "Order API Customer",
+            "phone": "0000000000",
+            "address": "1 Test Street",
+            "total_price": 50,
+            "payment_mode": "Cash on Delivery",
+            "send_email": False,
+            "send_whatsapp": False,
+            "items": [
+                {
+                    "product_name": "Smoke Test Product",
+                    "quantity": 1,
+                    "unit_price": 50,
+                    "total_price": 50,
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    assert len(response.json()["items"]) == 1

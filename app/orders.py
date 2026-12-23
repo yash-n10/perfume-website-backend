@@ -113,11 +113,6 @@ def create_order(payload: OrderHeadCreate) -> OrderHeadResponse:
 
             inserted_items.append(OrderDetailResponse.model_validate(detail_row))
 
-            if not detail_row:
-                raise HTTPException(status_code=500, detail="Failed to insert order item.")
-
-            inserted_items.append(OrderDetailResponse.model_validate(detail_row))
-
     # ── 3. Dispatch Notifications (Email & WhatsApp) ───────────────────────
     order_dict = {
         "id": head_row["id"],

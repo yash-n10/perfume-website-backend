@@ -55,9 +55,18 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
             phone TEXT NOT NULL,
             enquiry TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'new',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         """
+    )
+    enquiry_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(enquiries)").fetchall()
+    }
+    if "updated_at" not in enquiry_columns:
+        conn.execute("ALTER TABLE enquiries ADD COLUMN updated_at TIMESTAMP")
+    conn.execute(
+        "UPDATE enquiries SET updated_at = created_at WHERE updated_at IS NULL"
     )
     conn.execute(
         """
@@ -445,6 +454,9 @@ def get_connection() -> Generator:
                             migration_name VARCHAR(255) PRIMARY KEY,
                             applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
                         );
+
+                        ALTER TABLE IF EXISTS enquiries
+                            ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
                         CREATE TABLE IF NOT EXISTS order_head (
                             id SERIAL PRIMARY KEY,

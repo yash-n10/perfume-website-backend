@@ -12,8 +12,8 @@ def create_enquiry(payload: EnquiryCreate) -> EnquiryResponse:
     with get_connection() as connection:
         enquiry = connection.execute(
             """
-            INSERT INTO enquiries (name, email, phone, enquiry)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO enquiries (name, email, phone, enquiry, updated_at)
+            VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
             RETURNING id, status, created_at
             """,
             (
