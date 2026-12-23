@@ -95,6 +95,7 @@ class EnquiryResponse(BaseModel):
     id: int
     status: str
     created_at: datetime
+    email_sent: bool
 
 
 class AdminLoginRequest(BaseModel):

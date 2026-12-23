@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import auth, database, orders
+from app import auth, database, enquiries, orders
 from app.config import settings
 from app.main import app
 
@@ -21,6 +21,7 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     )
     monkeypatch.setattr(orders, "send_order_receipt_email", lambda order: False)
     monkeypatch.setattr(orders, "send_order_receipt_whatsapp", lambda order: False)
+    monkeypatch.setattr(enquiries, "send_enquiry_notification", lambda enquiry: False)
 
     with TestClient(app) as client:
         yield client, sent_codes
@@ -201,6 +202,7 @@ def test_enquiry_route_is_registered_and_health_check_has_no_email_side_effect(a
         },
     )
     assert enquiry.status_code == 201
+    assert enquiry.json()["email_sent"] is False
     assert enquiry.json()["status"] == "new"
 
 
@@ -293,6 +295,79 @@ def test_admin_can_report_and_update_enquiries(api_client):
     )
     assert updated.status_code == 200
     assert updated.json()["status"] == "resolved"
+
+
+def test_enquiry_notification_is_sent_to_the_mohera_inbox(monkeypatch):
+    from app import email_service
+
+    sent_messages = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def starttls(self, context):
+            pass
+
+        def send_message(self, message):
+            sent_messages.append(message)
+            return {}
+
+    monkeypatch.setattr(email_service.settings, "smtp_host", "smtp.test")
+    monkeypatch.setattr(email_service.settings, "smtp_from_email", "noreply@mohera.in")
+    monkeypatch.setattr(email_service.settings, "smtp_username", "")
+    monkeypatch.setattr(email_service.settings, "smtp_use_tls", True)
+    monkeypatch.setattr(email_service.smtplib, "SMTP", FakeSMTP)
+
+    assert email_service.send_enquiry_notification(
+        {
+            "name": "Test Customer",
+            "email": "customer@example.com",
+            "phone": "0000000000",
+            "enquiry": "Please share product details.",
+        }
+    )
+    assert len(sent_messages) == 1
+    assert sent_messages[0]["To"] == "info@mohera.in"
+    assert sent_messages[0]["Reply-To"] == "customer@example.com"
+    assert "Please share product details." in sent_messages[0].get_content()
+
+
+def test_enquiry_submission_reports_email_delivery_status(api_client, monkeypatch):
+    client, _ = api_client
+    notified = []
+    monkeypatch.setattr(
+        enquiries,
+        "send_enquiry_notification",
+        lambda details: notified.append(details) or True,
+    )
+
+    response = client.post(
+        "/api/enquiries",
+        json={
+            "name": "Test Customer",
+            "email": "customer@example.com",
+            "phone": "0000000000",
+            "enquiry": "Please share product details.",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["email_sent"] is True
+    assert notified == [
+        {
+            "name": "Test Customer",
+            "email": "customer@example.com",
+            "phone": "0000000000",
+            "enquiry": "Please share product details.",
+        }
+    ]
 
 
 def test_create_order_returns_each_line_item_once(api_client):

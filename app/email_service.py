@@ -32,6 +32,49 @@ def send_otp_email(recipient: str, code: str, purpose: str = "verification") -> 
         server.send_message(message)
 
 
+def send_enquiry_notification(enquiry: dict[str, str]) -> bool:
+    recipient = "info@mohera.in"
+    if not settings.smtp_host or not settings.smtp_from_email:
+        logger.warning(
+            "SMTP host or from email not configured. Cannot send enquiry notification."
+        )
+        return False
+
+    message = EmailMessage()
+    message["Subject"] = "New Website Enquiry | MOHERA"
+    message["From"] = settings.smtp_from_email
+    message["To"] = recipient
+    message["Reply-To"] = enquiry["email"]
+    message.set_content(
+        "A new enquiry was submitted on the MOHERA website.\n\n"
+        f"Name: {enquiry['name']}\n"
+        f"Email: {enquiry['email']}\n"
+        f"Phone: {enquiry['phone']}\n\n"
+        "Enquiry:\n"
+        f"{enquiry['enquiry']}\n"
+    )
+
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+            if settings.smtp_use_tls:
+                server.starttls(context=ssl.create_default_context())
+            if settings.smtp_username:
+                server.login(settings.smtp_username, settings.smtp_password)
+            refused_recipients = server.send_message(message)
+        if refused_recipients:
+            logger.warning(
+                "SMTP server refused the enquiry notification for %s", recipient
+            )
+            return False
+        logger.info("Enquiry notification email sent to %s", recipient)
+        return True
+    except (OSError, smtplib.SMTPException) as exc:
+        logger.warning(
+            "Failed to send enquiry notification email to %s: %s", recipient, exc
+        )
+        return False
+
+
 def send_order_receipt_email(order: dict[str, Any]) -> bool:
     """Send luxury HTML order invoice / receipt to customer."""
     recipient = (order.get("email") or "").strip()
