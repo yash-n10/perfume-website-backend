@@ -370,6 +370,57 @@ def test_enquiry_submission_reports_email_delivery_status(api_client, monkeypatc
     ]
 
 
+def test_order_email_uses_order_confirmation_and_eau_de_parfum_wording(monkeypatch):
+    from app import email_service
+
+    sent_messages = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def send_message(self, message):
+            sent_messages.append(message)
+
+    monkeypatch.setattr(email_service.settings, "smtp_host", "smtp.test")
+    monkeypatch.setattr(email_service.settings, "smtp_from_email", "noreply@mohera.in")
+    monkeypatch.setattr(email_service.settings, "smtp_username", "")
+    monkeypatch.setattr(email_service.settings, "smtp_use_tls", False)
+    monkeypatch.setattr(email_service.smtplib, "SMTP", FakeSMTP)
+
+    assert email_service.send_order_receipt_email(
+        {
+            "id": 42,
+            "customer_name": "Test Customer",
+            "email": "customer@example.com",
+            "phone": "0000000000",
+            "address": "1 Test Street",
+            "total_price": 1259,
+            "payment_mode": "Cash on Delivery",
+            "payment_status": "pending",
+            "items": [],
+        }
+    )
+
+    assert len(sent_messages) == 1
+    message = sent_messages[0]
+    assert message["Subject"] == (
+        "Order Confirmation #MOH-ORD-42 | MOHERA Eau de Parfum"
+    )
+    plain_text = message.get_body("plain").get_content()
+    html_content = message.get_body("html").get_content()
+    assert "Order Confirmation" in plain_text
+    assert "MOHERA Eau de Parfum" in plain_text
+    assert "Tax Invoice" not in html_content
+    assert "Haute Parfumerie" not in html_content
+
+
 def test_create_order_returns_each_line_item_once(api_client):
     client, _ = api_client
 

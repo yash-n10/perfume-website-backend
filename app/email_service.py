@@ -76,7 +76,7 @@ def send_enquiry_notification(enquiry: dict[str, str]) -> bool:
 
 
 def send_order_receipt_email(order: dict[str, Any]) -> bool:
-    """Send luxury HTML order invoice / receipt to customer."""
+    """Send the order confirmation email to the customer."""
     recipient = (order.get("email") or "").strip()
     if not recipient or "@" not in recipient or recipient.endswith("@mohera.com"):
         return False
@@ -119,7 +119,7 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
     <html>
     <head>
         <meta charset="utf-8">
-        <title>MOHERA Tax Invoice #{order_id}</title>
+        <title>MOHERA Order Confirmation #{order_id}</title>
     </head>
     <body style="margin: 0; padding: 20px; background-color: #f7f5f0; font-family: 'Helvetica Neue', Arial, sans-serif;">
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 680px; margin: 0 auto; background: #ffffff; border: 1px solid #d4af37; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
@@ -127,7 +127,7 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
             <tr>
                 <td style="background: linear-gradient(135deg, #111111, #24211a); padding: 32px 30px; text-align: center; border-bottom: 3px solid #b48c20;">
                     <h1 style="margin: 0; color: #d4af37; font-size: 24px; letter-spacing: 0.25em; text-transform: uppercase;">MOHERA</h1>
-                    <p style="margin: 6px 0 0; color: #e5d5be; font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase;">Haute Parfumerie • Artisanal Scents</p>
+                    <p style="margin: 6px 0 0; color: #e5d5be; font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase;">Eau de Parfum • Artisanal Scents</p>
                     <p style="margin: 8px 0 0; color: #b48c20; font-size: 11px;">GSTIN: {gst_no}</p>
                 </td>
             </tr>
@@ -138,8 +138,8 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
                     <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
                         <tr>
                             <td valign="top">
-                                <h2 style="margin: 0 0 8px; color: #1a1a1a; font-size: 18px; font-weight: 600;">Tax Invoice & Receipt</h2>
-                                <p style="margin: 0; color: #666; font-size: 13px;">Invoice No: <strong style="color: #1a1a1a;">#MOH-ORD-{order_id}</strong></p>
+                                <h2 style="margin: 0 0 8px; color: #1a1a1a; font-size: 18px; font-weight: 600;">Order Confirmation</h2>
+                                <p style="margin: 0; color: #666; font-size: 13px;">Order No: <strong style="color: #1a1a1a;">#MOH-ORD-{order_id}</strong></p>
                                 <p style="margin: 4px 0 0; color: #666; font-size: 13px;">Date: {date_str}</p>
                             </td>
                             <td valign="top" style="text-align: right;">
@@ -204,7 +204,7 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
             <!-- Footer -->
             <tr>
                 <td style="background: #faf8f5; padding: 18px 30px; text-align: center; border-top: 1px solid #e8dfd3; color: #888; font-size: 11px;">
-                    MOHERA Haute Parfumerie • www.mohera.in • Inquiries: narayanyash10@gmail.com
+                    MOHERA Eau de Parfum • www.mohera.in • Inquiries: narayanyash10@gmail.com
                 </td>
             </tr>
         </table>
@@ -213,11 +213,13 @@ def send_order_receipt_email(order: dict[str, Any]) -> bool:
     """
 
     message = EmailMessage()
-    message["Subject"] = f"Tax Invoice & Order Confirmation #MOH-ORD-{order_id} | MOHERA Haute Parfumerie"
+    message["Subject"] = f"Order Confirmation #MOH-ORD-{order_id} | MOHERA Eau de Parfum"
     message["From"] = settings.smtp_from_email
     message["To"] = recipient
     message.set_content(
-        f"Dear {customer_name},\n\nThank you for choosing MOHERA Haute Parfumerie.\n"
+        f"Dear {customer_name},\n\n"
+        f"Order Confirmation #MOH-ORD-{order_id}\n\n"
+        "Thank you for choosing MOHERA Eau de Parfum.\n"
         f"Your Order #MOH-ORD-{order_id} has been recorded.\n"
         f"Grand Total: INR {total_price} ({payment_mode} - {payment_status})\n\n"
         f"Warm regards,\nMOHERA Fragrances"
