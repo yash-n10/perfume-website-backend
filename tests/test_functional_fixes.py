@@ -236,11 +236,18 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     assert built_combo_cart.json()["count"] == 4
     assert client.get("/api/cart/count").json()["count"] == 4
 
+    unchecked_order = client.post(
+        "/api/orders/checkout",
+        json={"address_id": address_id, "terms_accepted": False},
+    )
+    assert unchecked_order.status_code == 422
+
     order = client.post(
         "/api/orders/checkout",
         json={
             "address_id": address_id,
             "payment_mode": "WhatsApp Payment",
+            "terms_accepted": True,
             "combos": [{"product_ids": combo_product_ids}],
         },
     )
@@ -290,7 +297,11 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
     ).status_code == 201
     same_day_order = client.post(
         "/api/orders/checkout",
-        json={"address_id": address_id, "delivery_method": "same_day"},
+        json={
+            "address_id": address_id,
+            "delivery_method": "same_day",
+            "terms_accepted": True,
+        },
     )
     assert same_day_order.status_code == 201
     assert same_day_order.json()["delivery_method"] == "same_day"
@@ -313,9 +324,16 @@ def test_guest_checkout_validates_combo_items_and_applies_discount(api_client):
         "city": "Test City",
         "state": "Test State",
         "pincode": "000001",
+        "terms_accepted": True,
         "items": [{"product_id": product_id, "quantity": 1} for product_id in perfume_ids],
         "combos": [{"product_ids": perfume_ids}],
     }
+
+    unchecked_order = client.post(
+        "/api/orders/guest-checkout",
+        json={**checkout_details, "terms_accepted": False},
+    )
+    assert unchecked_order.status_code == 422
 
     order = client.post("/api/orders/guest-checkout", json=checkout_details)
 
@@ -415,6 +433,7 @@ def test_guest_checkout_uses_database_product_price_and_name(api_client):
             "state": "Test State",
             "pincode": "000001",
             "payment_mode": "WhatsApp Payment",
+            "terms_accepted": True,
             "items": [
                 {
                     "product_id": combo["id"],

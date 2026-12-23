@@ -344,6 +344,7 @@ class CheckoutRequest(BaseModel):
     address: AddressCreate | None = None
     payment_mode: str = Field(default="Cash on Delivery", max_length=50)
     delivery_method: Literal["standard", "same_day"] = "standard"
+    terms_accepted: Literal[True]
     combos: List[ComboSelection] = Field(default_factory=list)
 
 
@@ -363,6 +364,7 @@ class GuestCheckoutRequest(BaseModel):
     pincode: str = Field(min_length=1, max_length=20)
     payment_mode: str = Field(default="Cash on Delivery", max_length=50)
     delivery_method: Literal["standard", "same_day"] = "standard"
+    terms_accepted: Literal[True]
     items: List[GuestCheckoutItem]
     combos: List[ComboSelection] = Field(default_factory=list)
 
