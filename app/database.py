@@ -111,11 +111,11 @@ def init_sqlite_db(conn: sqlite3.Connection) -> None:
         """
         UPDATE products
         SET category = CASE
-            WHEN lower(product_name) LIKE 'mohera discovery combo%' THEN 'combo'
+            WHEN lower(product_name) LIKE 'mohera discovery combo%%' THEN 'combo'
             WHEN lower(product_name) IN ('mohera belle', 'mohera elan') THEN 'female'
             WHEN lower(product_name) IN ('mohera drive', 'mohera titan') THEN 'male'
             WHEN lower(product_name) = 'mohera luna' THEN 'upcoming'
-            WHEN lower(product_name) LIKE 'devinoire %' THEN 'devinoire'
+            WHEN lower(product_name) LIKE 'devinoire %%' THEN 'devinoire'
             ELSE category
         END
         WHERE category = 'other'
@@ -637,7 +637,7 @@ def get_connection() -> Generator:
                     if not cur.fetchone():
                         cur.execute(
                             "UPDATE products SET price = %s, selling_price = %s "
-                            "WHERE lower(product_name) LIKE 'devinoire %';",
+                            "WHERE lower(product_name) LIKE 'devinoire %%';",
                             (1259.00, 1259.00),
                         )
                         cur.execute(
