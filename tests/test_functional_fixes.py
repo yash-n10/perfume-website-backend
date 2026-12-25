@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app import auth, database, email_service, enquiries, orders
 from app.config import settings
 from app.main import app
+from app.security import create_access_token, hash_password
 
 
 @pytest.fixture
@@ -217,6 +218,12 @@ def test_authenticated_cart_checkout_profile_and_address_book(api_client):
         json={"product_id": combo["id"], "quantity": 1},
     )
     assert added_cart.status_code == 201
+    duplicate_cart = client.post(
+        "/api/cart",
+        json={"product_id": combo["id"], "quantity": 2},
+    )
+    assert duplicate_cart.status_code == 201
+    assert duplicate_cart.json()["items"][0]["quantity"] == 3
     cart_item_id = added_cart.json()["items"][0]["id"]
     updated_cart = client.patch(
         f"/api/cart/{cart_item_id}",
@@ -506,6 +513,61 @@ def test_admin_can_report_and_update_enquiries(api_client):
     )
     assert updated.status_code == 200
     assert updated.json()["status"] == "resolved"
+
+
+def test_admin_orders_are_visible_only_to_admin(api_client):
+    client, _ = api_client
+    with database.get_connection() as connection:
+        connection.execute(
+            "INSERT INTO admins (username, password_hash, role) VALUES (%s, %s, %s)",
+            ("customer-admin", hash_password("CustomerPass123"), "user"),
+        )
+
+    non_admin_login = client.post(
+        "/api/admin/login",
+        json={"username": "customer-admin", "password": "CustomerPass123"},
+    )
+    assert non_admin_login.status_code == 401
+
+    login = client.post(
+        "/api/admin/login",
+        json={"username": "admin", "password": "Yash#1008"},
+    )
+    assert login.status_code == 200
+    admin_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    created = client.post(
+        "/api/orders",
+        json={
+            "customer_name": "Admin Orders Customer",
+            "phone": "0000000000",
+            "address": "1 Test Street",
+            "total_price": 50,
+            "payment_mode": "Cash on Delivery",
+            "send_email": False,
+            "send_whatsapp": False,
+            "items": [
+                {
+                    "product_name": "Admin Orders Test Product",
+                    "quantity": 1,
+                    "unit_price": 50,
+                    "total_price": 50,
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201
+
+    visible_orders = client.get("/api/orders", headers=admin_headers)
+    assert visible_orders.status_code == 200
+    assert any(order["id"] == created.json()["id"] for order in visible_orders.json())
+
+    user_token = create_access_token(user_id=1, email="customer@example.com")
+    denied = client.get(
+        "/api/orders",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    assert denied.status_code == 401
 
 
 def test_enquiry_notification_is_sent_to_the_mohera_inbox(monkeypatch):

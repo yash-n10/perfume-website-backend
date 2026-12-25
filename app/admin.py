@@ -25,6 +25,7 @@ def admin_login(payload: AdminLoginRequest) -> AdminAuthResponse:
     clean_username = payload.username.strip()
     authenticated = False
     admin_user = clean_username
+    admin_account_found = False
 
     # 1. Attempt DB authentication against `admins` table
     try:
@@ -40,22 +41,24 @@ def admin_login(payload: AdminLoginRequest) -> AdminAuthResponse:
             )
             row = cursor.fetchone()
             if row:
-                stored_hash = row.get("password_hash", "")
-                if verify_password(payload.password, stored_hash):
-                    authenticated = True
-                    admin_user = row.get("username", clean_username)
-                else:
-                    # Also support sha256 fallback if seeded with sha256
-                    import hashlib
-                    if stored_hash == hashlib.sha256(payload.password.encode()).hexdigest():
+                admin_account_found = True
+                if row.get("role") == "admin":
+                    stored_hash = row.get("password_hash", "")
+                    if verify_password(payload.password, stored_hash):
                         authenticated = True
                         admin_user = row.get("username", clean_username)
+                    else:
+                        # Also support sha256 fallback if seeded with sha256.
+                        import hashlib
+                        if stored_hash == hashlib.sha256(payload.password.encode()).hexdigest():
+                            authenticated = True
+                            admin_user = row.get("username", clean_username)
     except Exception:
         # If DB query or table creation encountered a temporary issue, fallback to config credentials
         pass
 
     # 2. Config fallback check (initial credentials: admin / Yash#1008)
-    if not authenticated:
+    if not authenticated and not admin_account_found:
         expected_user = getattr(settings, "admin_username", "admin").strip().lower()
         expected_pass = getattr(settings, "admin_password", "Yash#1008")
         if clean_username.lower() == expected_user and payload.password == expected_pass:

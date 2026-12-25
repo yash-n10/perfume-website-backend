@@ -79,7 +79,7 @@ def get_current_admin(
 
     try:
         payload = jwt.decode(credentials.credentials, settings.jwt_secret, algorithms=["HS256"])
-        if payload.get("role") != "admin":
+        if payload.get("role") != "admin" or payload.get("sub") != "admin":
             raise unauthorized
         return {
             "username": payload.get("username", payload.get("email", "")),

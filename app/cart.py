@@ -112,23 +112,15 @@ def add_to_cart(
         if not prod:
             raise HTTPException(status_code=404, detail=f"Product with ID {payload.product_id} not found. Please refresh and try again.")
 
-        # Check if already in cart
-        existing = conn.execute(
-            "SELECT id, quantity FROM cart_items WHERE user_id = %s AND product_id = %s",
-            (user.id, payload.product_id),
-        ).fetchone()
-
-        if existing:
-            new_qty = existing["quantity"] + payload.quantity
-            conn.execute(
-                "UPDATE cart_items SET quantity = %s WHERE id = %s",
-                (new_qty, existing["id"]),
-            )
-        else:
-            conn.execute(
-                "INSERT INTO cart_items (user_id, product_id, quantity) VALUES (%s, %s, %s)",
-                (user.id, payload.product_id, payload.quantity),
-            )
+        conn.execute(
+            """
+            INSERT INTO cart_items (user_id, product_id, quantity)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id, product_id)
+            DO UPDATE SET quantity = cart_items.quantity + excluded.quantity
+            """,
+            (user.id, payload.product_id, payload.quantity),
+        )
 
         return _get_user_cart(conn, user.id)
 
@@ -158,20 +150,15 @@ def add_combo_to_cart(
                 )
 
         for product_id in payload.product_ids:
-            existing = conn.execute(
-                "SELECT id, quantity FROM cart_items WHERE user_id = %s AND product_id = %s",
+            conn.execute(
+                """
+                INSERT INTO cart_items (user_id, product_id, quantity)
+                VALUES (%s, %s, 1)
+                ON CONFLICT (user_id, product_id)
+                DO UPDATE SET quantity = cart_items.quantity + excluded.quantity
+                """,
                 (user.id, product_id),
-            ).fetchone()
-            if existing:
-                conn.execute(
-                    "UPDATE cart_items SET quantity = %s WHERE id = %s",
-                    (existing["quantity"] + 1, existing["id"]),
-                )
-            else:
-                conn.execute(
-                    "INSERT INTO cart_items (user_id, product_id, quantity) VALUES (%s, %s, 1)",
-                    (user.id, product_id),
-                )
+            )
 
         return _get_user_cart(conn, user.id)
 
@@ -200,22 +187,15 @@ def sync_cart(
             else:
                 target_id = prod["id"]
 
-            existing = conn.execute(
-                "SELECT id, quantity FROM cart_items WHERE user_id = %s AND product_id = %s",
-                (user.id, target_id),
-            ).fetchone()
-
-            if existing:
-                new_qty = existing["quantity"] + item.quantity
-                conn.execute(
-                    "UPDATE cart_items SET quantity = %s WHERE id = %s",
-                    (new_qty, existing["id"]),
-                )
-            else:
-                conn.execute(
-                    "INSERT INTO cart_items (user_id, product_id, quantity) VALUES (%s, %s, %s)",
-                    (user.id, target_id, item.quantity),
-                )
+            conn.execute(
+                """
+                INSERT INTO cart_items (user_id, product_id, quantity)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (user_id, product_id)
+                DO UPDATE SET quantity = cart_items.quantity + excluded.quantity
+                """,
+                (user.id, target_id, item.quantity),
+            )
 
         return _get_user_cart(conn, user.id)
 
