@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 from typing import Generator
 from fastapi import HTTPException
@@ -17,6 +18,8 @@ SQLITE_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "local
 MOHERA_PRICE_MIGRATION = "2026-12-23-set-mohera-product-prices"
 MOHERA_COMBO_MIGRATION = "2026-12-23-add-mohera-discovery-combo"
 DEVINOIRE_PRICE_MIGRATION = "2026-12-23-set-devinoire-product-prices"
+_POSTGRES_SCHEMA_READY = False
+_POSTGRES_SCHEMA_LOCK = threading.Lock()
 
 
 def init_sqlite_db(conn: sqlite3.Connection) -> None:
@@ -402,6 +405,8 @@ def _resolve_host_ip(hostname: str) -> str | None:
 
 @contextmanager
 def get_connection() -> Generator:
+    global _POSTGRES_SCHEMA_READY
+
     # Use SQLite if database_url is empty, starts with sqlite, or live DB is bypassed
     if not settings.database_url or settings.database_url.startswith("sqlite"):
         conn = sqlite3.connect(SQLITE_DB_PATH, detect_types=sqlite3.PARSE_DECLTYPES | sqlite3.PARSE_COLNAMES)
@@ -423,6 +428,7 @@ def get_connection() -> Generator:
             detail="psycopg is not installed to connect to PostgreSQL. Install psycopg or unset DATABASE_URL to use local DB."
         )
 
+    schema_lock_acquired = False
     try:
         parsed = urlparse(settings.database_url)
         connect_kwargs = {
@@ -438,6 +444,18 @@ def get_connection() -> Generator:
             settings.database_url,
             **connect_kwargs,
         ) as connection:
+            if _POSTGRES_SCHEMA_READY:
+                yield connection
+                return
+
+            _POSTGRES_SCHEMA_LOCK.acquire()
+            schema_lock_acquired = True
+            if _POSTGRES_SCHEMA_READY:
+                _POSTGRES_SCHEMA_LOCK.release()
+                schema_lock_acquired = False
+                yield connection
+                return
+
             # Ensure schema and initial admin exist in PostgreSQL
             try:
                 with connection.cursor() as cur:
@@ -667,6 +685,7 @@ def get_connection() -> Generator:
                 connection.commit()
             except Exception:
                 connection.rollback()
+                raise
 
             with connection.cursor() as cur:
                 cur.execute(
@@ -684,8 +703,14 @@ def get_connection() -> Generator:
                     """
                 )
             connection.commit()
+            _POSTGRES_SCHEMA_READY = True
+            _POSTGRES_SCHEMA_LOCK.release()
+            schema_lock_acquired = False
             yield connection
     except psycopg.Error as exc:
         raise HTTPException(status_code=503, detail=f"Could not connect to the database: {exc}") from exc
+    finally:
+        if schema_lock_acquired:
+            _POSTGRES_SCHEMA_LOCK.release()
 
 
