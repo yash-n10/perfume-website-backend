@@ -667,6 +667,23 @@ def get_connection() -> Generator:
                 connection.commit()
             except Exception:
                 connection.rollback()
+
+            with connection.cursor() as cur:
+                cur.execute(
+                    """
+                    ALTER TABLE order_head
+                    ADD COLUMN IF NOT EXISTS delivery_method VARCHAR(20)
+                    NOT NULL DEFAULT 'standard'
+                    """
+                )
+                cur.execute(
+                    """
+                    ALTER TABLE order_head
+                    ADD COLUMN IF NOT EXISTS delivery_charge NUMERIC(10, 2)
+                    NOT NULL DEFAULT 0.00
+                    """
+                )
+            connection.commit()
             yield connection
     except psycopg.Error as exc:
         raise HTTPException(status_code=503, detail=f"Could not connect to the database: {exc}") from exc

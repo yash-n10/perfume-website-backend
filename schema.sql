@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS order_head (
     order_type VARCHAR(20) NOT NULL DEFAULT 'online'
         CHECK (order_type IN ('online', 'offline')),
     total_price NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    delivery_method VARCHAR(20) NOT NULL DEFAULT 'standard',
+    delivery_charge NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
     payment_mode VARCHAR(50) NOT NULL,
     payment_status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (payment_status IN ('success', 'cancel', 'failed')),
