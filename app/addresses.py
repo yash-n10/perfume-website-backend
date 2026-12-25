@@ -51,7 +51,7 @@ def create_address(
     user: UserResponse = Depends(get_current_user),
 ) -> AddressResponse:
     with get_connection() as conn:
-        is_default = 1 if payload.is_default else 0
+        is_default = payload.is_default
 
         # If user has no existing addresses, make this one default automatically
         existing_count = conn.execute(
@@ -59,11 +59,11 @@ def create_address(
             (user.id,),
         ).fetchone()
         if existing_count and existing_count["cnt"] == 0:
-            is_default = 1
+            is_default = True
 
-        if is_default == 1:
+        if is_default:
             conn.execute(
-                "UPDATE user_addresses SET is_default = 0 WHERE user_id = %s",
+                "UPDATE user_addresses SET is_default = FALSE WHERE user_id = %s",
                 (user.id,),
             )
 
@@ -144,10 +144,10 @@ def update_address(
             updates.append("pincode = %s")
             params.append(payload.pincode.strip())
         if payload.is_default is not None:
-            is_def = 1 if payload.is_default else 0
-            if is_def == 1:
+            is_def = payload.is_default
+            if is_def:
                 conn.execute(
-                    "UPDATE user_addresses SET is_default = 0 WHERE user_id = %s",
+                    "UPDATE user_addresses SET is_default = FALSE WHERE user_id = %s",
                     (user.id,),
                 )
             updates.append("is_default = %s")
@@ -194,11 +194,11 @@ def set_default_address(
             raise HTTPException(status_code=404, detail="Address not found.")
 
         conn.execute(
-            "UPDATE user_addresses SET is_default = 0 WHERE user_id = %s",
+            "UPDATE user_addresses SET is_default = FALSE WHERE user_id = %s",
             (user.id,),
         )
         conn.execute(
-            "UPDATE user_addresses SET is_default = 1 WHERE id = %s AND user_id = %s",
+            "UPDATE user_addresses SET is_default = TRUE WHERE id = %s AND user_id = %s",
             (address_id, user.id),
         )
 

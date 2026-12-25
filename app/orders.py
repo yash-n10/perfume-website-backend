@@ -346,7 +346,7 @@ def checkout_cart(
                     a.city.strip(),
                     a.state.strip(),
                     a.pincode.strip(),
-                    1 if a.is_default else 0,
+                    a.is_default,
                 ),
             )
         else:
